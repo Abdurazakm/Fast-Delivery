@@ -46,8 +46,8 @@ function parseReceiptText(rawText = "") {
   let amount = null;
   // Match "Amount: 500.00 ETB", "ETB 500.00", "Transferred Amount: 400"
   const amountMatch = text.match(
-    /(?:transferred\s*amount|amount|total|paid\s*amount)[\s:]*(?:etb|br)?[\s:]*([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?)/i
-  ) || text.match(/(?:etb|br)[\s:]*([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?)/i);
+    /(?:transferred\s*amount|amount|total|paid\s*amount)[\s:]*(?:etb|br)?[\s:]*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{1,2})?)(?=\s|$|(?:ETB|BR)\b|[;)\]])/i
+  ) || text.match(/(?:etb|br)[\s:]*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{1,2})?)(?=\s|$|(?:ETB|BR)\b|[;)\]])/i);
 
   if (amountMatch) {
     const cleaned = amountMatch[1].replace(/,/g, "");

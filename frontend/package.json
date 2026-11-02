@@ -7,7 +7,11 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:orders": "playwright test",
+    "test:ocr": "node --test unit/*.test.js",
+    "benchmark:ocr": "node benchmarks/receipt-ocr.mjs",
+    "evaluate:ocr": "node benchmarks/evaluate-receipts.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.17",
@@ -28,6 +32,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.36.0",
+    "@playwright/test": "^1.64.1",
     "@types/react": "^19.1.16",
     "@types/react-dom": "^19.1.9",
     "@vitejs/plugin-react": "^5.0.4",

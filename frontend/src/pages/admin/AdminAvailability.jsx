@@ -716,7 +716,8 @@ export default function AdminAvailability() {
         </header>
 
         {/* Page Body */}
-        <main className="p-4 sm:p-8 max-w-6xl w-full mx-auto space-y-6">
+        {/* Reserve the mobile nav height, safe area, and a gap below every tab's actions. */}
+        <main className="p-4 pb-[calc(90px+env(safe-area-inset-bottom,0px))] sm:p-8 max-w-6xl w-full mx-auto space-y-6">
           {/* ============================================================== */}
           {/* 1. INDUSTRY STANDARD LIVE STORE STATUS BAR (HERO COMPONENT)    */}
           {/* ============================================================== */}

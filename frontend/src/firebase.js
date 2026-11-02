@@ -28,6 +28,10 @@ const FALLBACK_VAPID_KEY =
   "BLoanI6vetrGPv-Jr4OI8ohxdxYAhhDzbbwynMgFc5fRNpVJ_LIulfgAaVybCHv-PrABXz39sVkrHoLlaxmZUv8";
 
 export const requestFirebaseToken = async () => {
+  // Do not reinstall the production worker after development recovery.
+  if (import.meta.env.DEV) {
+    return { token: null, error: "Push notifications are disabled in development." };
+  }
   try {
     if (typeof window === "undefined" || !("Notification" in window)) {
       return { token: null, error: "Notifications not supported in this browser." };

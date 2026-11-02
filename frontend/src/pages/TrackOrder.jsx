@@ -243,15 +243,14 @@ export default function TrackOrder() {
           </div>
         )}
 
-        {/* Live Delivery Push Alerts Prompt */}
-        <PushNotificationPrompt order={order} mode="inline" />
-
         {/* Unified Tracking Card */}
         <TrackingInfoCard
           order={order}
           isDedicatedPage={true}
           hideCustomerWhenManual
         />
+        {/* Optional notifications follow the customer's order and payment actions. */}
+        <PushNotificationPrompt order={order} mode="inline" />
       </main>
     </div>
   );

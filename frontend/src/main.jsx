@@ -4,7 +4,7 @@ import "./index.css";
 import App from "./App.jsx";
 
 // Register Service Worker for PWA & Firebase Background Messaging
-if (typeof window !== "undefined" && "serviceWorker" in navigator) {
+if (import.meta.env.PROD && typeof window !== "undefined" && "serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker
       .register("/firebase-messaging-sw.js")

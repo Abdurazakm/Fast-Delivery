@@ -1,0 +1,271 @@
+.order-page {
+  --order-nav-height: calc(58px + env(safe-area-inset-bottom, 0px));
+}
+.order-guide-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: #92400e;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.order-guide-dialog {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.order-guide-dialog::backdrop {
+  background: transparent;
+}
+.order-guide-spotlight {
+  position: absolute;
+  border: 3px solid #fbbf24;
+  border-radius: 14px;
+  box-shadow: 0 0 0 9999px rgb(15 23 42 / 68%);
+  pointer-events: none;
+}
+.order-guide-arrow {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.order-guide-card {
+  position: absolute;
+  width: min(360px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  padding: 18px;
+  background: white;
+  color: #111827;
+  border: 1px solid #fde68a;
+  border-radius: 20px;
+  box-shadow: 0 12px 40px #0003;
+}
+.order-guide-topline,
+.order-guide-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.order-guide-topline {
+  font-size: 0.8rem;
+  color: #6b7280;
+}
+.order-guide-topline button {
+  color: #92400e;
+  font-weight: 600;
+  text-decoration: underline;
+}
+.order-guide-card h2 {
+  margin-top: 8px;
+  font-size: 1.25rem;
+  line-height: 1.3;
+  font-weight: 750;
+}
+.order-guide-card p {
+  margin-top: 10px;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  color: #4b5563;
+}
+.order-guide-actions {
+  margin-top: 18px;
+}
+.order-guide-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 12px;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.order-guide-actions button:disabled {
+  opacity: 0.4;
+}
+.order-guide-actions .order-guide-next {
+  background: #92400e;
+  border-color: #92400e;
+  color: white;
+}
+.order-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding: 0.5rem 0 1rem;
+}
+.order-page button,
+.order-page summary {
+  min-height: 44px;
+}
+.order-page button:focus-visible,
+.order-page summary:focus-visible,
+.order-page a:focus-visible {
+  outline: 3px solid #92400e;
+  outline-offset: 3px;
+}
+.order-main .text-xs,
+.order-main [class*="text-[10px]"],
+.order-main [class*="text-[11px]"] {
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.order-page .bg-amber-500 {
+  background-color: #92400e;
+}
+.order-page .text-amber-100 {
+  color: #fff7ed;
+}
+.order-item {
+  scroll-margin-top: 6rem;
+}
+.order-item:focus {
+  outline: 2px solid #d97706;
+  outline-offset: 4px;
+}
+.order-disclosure {
+  border-top: 1px solid #e5e7eb;
+  padding-top: 0.5rem;
+}
+.order-disclosure summary {
+  cursor: pointer;
+  font-size: 0.95rem;
+  font-weight: 600;
+  padding: 0.65rem 0;
+}
+.order-edit-link {
+  color: #92400e;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  font-weight: 600;
+  font-size: 0.875rem;
+  padding: 0.5rem 0;
+}
+.order-page input {
+  scroll-margin-block: 7rem;
+}
+.order-review-actions {
+  position: sticky;
+  bottom: 1rem;
+  background: white;
+  border-top: 1px solid #e5e7eb;
+  padding: 1rem;
+  border-radius: 1rem;
+  box-shadow: 0 -4px 20px #00000008;
+}
+.order-review-actions.order-staff-actions {
+  position: static;
+}
+@media (max-width: 639px) {
+  .order-main {
+    padding-bottom: 15rem;
+  }
+  .order-build-actions {
+    bottom: var(--order-nav-height) !important;
+  }
+  .order-review-actions:not(.order-staff-actions) {
+    position: fixed;
+    inset-inline: 0;
+    bottom: var(--order-nav-height);
+    z-index: 30;
+    border-radius: 0;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    padding: 0.75rem;
+    gap: 0.5rem;
+  }
+  .order-review-actions:not(.order-staff-actions) button {
+    padding-inline: 0.75rem;
+  }
+  .order-page:has(input:focus) .order-build-actions {
+    position: static;
+  }
+  .order-item {
+    padding: 1rem;
+  }
+  .order-item > .flex {
+    flex-wrap: wrap;
+  }
+}
+@media (min-width: 1024px) {
+  .order-builder {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: 1.5rem;
+    align-items: start;
+  }
+  .order-builder > :first-child {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+  .order-builder .order-delivery {
+    grid-column: 2;
+    margin: 0;
+    padding-top: 0;
+    border-top: 0;
+  }
+  .order-builder .order-build-actions {
+    grid-column: 2;
+    position: sticky;
+    top: 6rem;
+    margin: 0;
+  }
+  .order-build-actions > div {
+    flex-wrap: wrap;
+  }
+  .order-build-actions button {
+    width: 100%;
+  }
+  .order-review {
+    max-width: 48rem;
+    margin-inline: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .order-page *,
+  .order-page *::before,
+  .order-page *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+body:has(.order-page) .pwa-install-banner {
+  position: static;
+  margin: 1rem auto 6rem;
+  max-width: 32rem;
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .order-page > header > div {
+    height: auto;
+    min-height: 4rem;
+    flex-wrap: wrap;
+    padding-block: 0.5rem;
+  }
+  .order-page nav[aria-label="Desktop Navigation"] {
+    order: 3;
+    margin-inline: auto;
+  }
+}

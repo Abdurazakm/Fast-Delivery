@@ -20,6 +20,7 @@ import {
 import API from "../api";
 import { motion, AnimatePresence } from "framer-motion";
 import PaymentInstructionsCard from "../components/PaymentInstructionsCard";
+import OrderNextStep from "../components/order/OrderNextStep";
 
 // Toast component for instant feedback
 function Toast({ message, type = "success", onClose, duration = 3000 }) {
@@ -559,6 +560,7 @@ export default function TrackingInfoCard({
       </div>
 
       <div className="p-3.5 sm:p-7 space-y-3.5 sm:space-y-5">
+        <OrderNextStep order={currentOrder} />
         {/* Compact Delivery & Order Chip */}
         <div className="flex items-center justify-between gap-2.5 p-3 sm:p-4 rounded-2xl bg-gray-50/90 border border-gray-100 text-xs sm:text-sm">
           <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
