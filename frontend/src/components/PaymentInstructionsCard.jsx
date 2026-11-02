@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useId } from "react";
 import { FiCheck, FiCopy } from "react-icons/fi";
 import {
   Banknote,
@@ -14,6 +14,7 @@ import {
   ExternalLink,
 } from "lucide-react";
 import API, { BACKEND_URL } from "../api";
+import "../receipt.css";
 import { scanReceiptImage, warmReceiptScanner } from "../utils/receiptOcr";
 
 const PAYMENT_METHODS = [
@@ -65,6 +66,7 @@ export default function PaymentInstructionsCard({
   const [successMessage, setSuccessMessage] = useState("");
 
   const fileInputRef = useRef(null);
+  const receiptInputId = useId();
   const scanController = useRef(null);
   const manualEdits = useRef({ reference: false, amount: false });
   const canUpload =
@@ -194,12 +196,12 @@ export default function PaymentInstructionsCard({
           !ocrResult.reviewWarning
         ) {
           setOcrWarning(
-            "Could not read the payment details. You can enter them or submit the screenshot for review.",
+            "Could not read the payment details. Enter the amount shown on your receipt before submitting.",
           );
         }
       } else {
         setOcrWarning(
-          "Automatic reading is unavailable. Enter the details or submit the screenshot for review.",
+          "Automatic reading is unavailable. Enter the amount shown on your receipt before submitting.",
         );
       }
     } catch (err) {
@@ -236,7 +238,12 @@ export default function PaymentInstructionsCard({
       return;
     }
 
-    // OCR is an optional convenience; the original receipt still goes to review.
+    if (!amountMatches) {
+      setErrorMessage(amountValidationMessage);
+      return;
+    }
+
+    // Manual entry can complete the amount check while OCR is still running.
     stopScan();
     setIsUploading(true);
     setErrorMessage("");
@@ -355,18 +362,25 @@ export default function PaymentInstructionsCard({
       ? Math.max(0, currentTotal - (Number(order?.amountPaid) || 0))
       : currentTotal;
   const targetRequiredAmount = remainingDue;
-  const hasDiscrepancy =
-    !isNaN(numericAmountInput) &&
-    numericAmountInput > 0 &&
-    numericAmountInput < targetRequiredAmount;
-  const shortfall = hasDiscrepancy
-    ? (targetRequiredAmount - numericAmountInput).toFixed(2)
-    : 0;
+  const receiptCents = Math.round(numericAmountInput * 100);
+  const requiredCents = Math.round(targetRequiredAmount * 100);
+  const hasValidAmount = amountInput.trim() !== "" &&
+    Number.isFinite(numericAmountInput) && numericAmountInput > 0 &&
+    Number.isSafeInteger(receiptCents) &&
+    Math.abs(numericAmountInput * 100 - receiptCents) < 0.000001;
+  const amountMatches = hasValidAmount && requiredCents > 0 && receiptCents === requiredCents;
+  const amountLabel = paymentStatus === "partially_paid" ? "remaining balance" : "order total";
+  const amountValidationMessage = !hasValidAmount
+    ? `Enter the amount shown on your receipt (up to 2 decimal places). It must match the ${amountLabel} of ${targetRequiredAmount.toFixed(2)} Birr.`
+    : requiredCents <= 0
+      ? "There is no outstanding balance for this order. Refresh the order before submitting a receipt."
+      : `Receipt amount ${numericAmountInput.toFixed(2)} Birr does not match the ${amountLabel} of ${targetRequiredAmount.toFixed(2)} Birr. It is ${(Math.abs(receiptCents - requiredCents) / 100).toFixed(2)} Birr ${receiptCents < requiredCents ? "short" : "over"}. Choose the correct receipt, or correct the reading only if it differs from your receipt. Contact support if you transferred the wrong amount.`;
+  const amountFeedbackId = `${receiptInputId}-amount-feedback`;
 
   return (
     <div
       id="payment-card"
-      className="mt-4 scroll-mt-20 overflow-hidden rounded-2xl border border-amber-200 bg-linear-to-br from-amber-50/50 via-white to-orange-50/30 shadow-md transition-all duration-500"
+      className="mt-4 scroll-mt-20 overflow-clip rounded-2xl border border-amber-200 bg-linear-to-br from-amber-50/50 via-white to-orange-50/30 shadow-md transition-all duration-500"
     >
       {/* Header Banner */}
       <div
@@ -680,53 +694,28 @@ export default function PaymentInstructionsCard({
               )}
             </div>
 
-            <p className="text-sm text-gray-600">Choose your receipt, then submit. Filling in payment details is optional; our team checks the original receipt.</p>
-            <form onSubmit={handleSubmitProof} className="flex flex-col gap-3">
-              {/* Submit Button */}
-              {(selectedFile || refInput.trim()) && (
-              <button
-                type="submit"
-                disabled={isUploading || (!selectedFile && !refInput.trim())}
-                className="w-full min-h-[46px] py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white font-black text-xs sm:text-sm shadow-md shadow-amber-200/60 transition cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed active:scale-98"
-              >
-                {isUploading ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>
-                      {paymentStatus === "partially_paid"
-                        ? "Submitting Remaining Payment Proof..."
-                        : "Submitting Receipt Proof..."}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <UploadCloud className="w-4 h-4" />
-                    <span>
-                      {paymentStatus === "partially_paid"
-                        ? "Submit Remaining Payment Proof"
-                        : "Submit receipt & track order"}
-                    </span>
-                  </>
-                )}
-              </button>
-              )}
-
+            <p className="text-sm text-gray-600">Choose your receipt and check the amount. It must match the {amountLabel} of {targetRequiredAmount.toFixed(2)} Birr before you can submit. Our team still verifies the original receipt.</p>
+            <form onSubmit={handleSubmitProof} className="receipt-upload-form flex flex-col gap-3">
+              <input
+                id={receiptInputId}
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleFileChange}
+                disabled={isUploading}
+                aria-label="Choose payment receipt"
+                className="sr-only"
+              />
               {/* Image Picker Dropzone */}
               {!selectedFile ? (
                 <label
+                  htmlFor={receiptInputId}
                   onPointerDown={() => {
                     void warmReceiptScanner().catch(() => {});
                   }}
                   className="border-2 border-dashed border-amber-300 hover:border-amber-500 focus-within:ring-2 focus-within:ring-amber-700 bg-amber-50/40 hover:bg-amber-50/70 transition rounded-2xl p-5 flex flex-col items-center justify-center cursor-pointer text-center group"
                 >
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/*"
-                    onChange={handleFileChange}
-                    aria-label="Choose payment receipt"
-                    className="sr-only"
-                  />
+
                   <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center mb-2 group-hover:scale-105 transition">
                     <UploadCloud className="w-6 h-6" />
                   </div>
@@ -739,43 +728,39 @@ export default function PaymentInstructionsCard({
                 </label>
               ) : (
                 <div className="rounded-2xl border-2 border-gray-200 bg-white p-3 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <div className="w-10 h-10 rounded-lg overflow-hidden border border-gray-200 relative bg-gray-100 shrink-0">
-                        <img
-                          src={previewUrl}
-                          alt="Receipt Preview"
-                          className="w-full h-full object-cover"
-                        />
+                  <div className="flex items-start gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setFullImageModal(previewUrl)}
+                      className="w-16 h-20 rounded-xl overflow-hidden border border-gray-200 bg-gray-50 shrink-0"
+                      aria-label="View selected receipt"
+                    >
+                      <img src={previewUrl} alt="Receipt preview" className="w-full h-full object-contain" />
+                    </button>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-bold text-gray-900 break-all">{selectedFile.name}</p>
+                      <p className="text-xs text-gray-500 mt-1">{(selectedFile.size / 1024).toFixed(0)} KB &middot; Tap preview to enlarge</p>
+                      <div className="flex flex-wrap gap-x-3 gap-y-1 mt-1">
+                        <button
+                          type="button"
+                          disabled={isUploading}
+                          onClick={() => {
+                            fileInputRef.current.value = "";
+                            fileInputRef.current.click();
+                          }}
+                          className="inline-flex items-center gap-1 min-h-11 text-sm font-semibold text-amber-800 underline disabled:opacity-50"
+                        >
+                          <RefreshCw className="w-4 h-4" /> Change receipt
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleClearSelectedFile}
+                          disabled={isUploading}
+                          className="inline-flex items-center gap-1 min-h-11 text-sm font-semibold text-rose-700 underline disabled:opacity-50"
+                        >
+                          <X className="w-4 h-4" /> Remove
+                        </button>
                       </div>
-                      <div className="min-w-0">
-                        <p className="text-xs font-extrabold text-gray-900 truncate max-w-[180px]">
-                          {selectedFile.name}
-                        </p>
-                        <p className="text-[11px] text-gray-500">
-                          {(selectedFile.size / 1024).toFixed(0)} KB
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setFullImageModal(previewUrl)}
-                        className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-100 text-gray-700 transition cursor-pointer"
-                        title="Zoom Image"
-                      >
-                        <Eye className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleClearSelectedFile}
-                        disabled={isUploading}
-                        className="p-1.5 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-600 transition cursor-pointer"
-                        title="Remove"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
                     </div>
                   </div>
 
@@ -787,12 +772,14 @@ export default function PaymentInstructionsCard({
                     >
                       <Loader2 className="w-4 h-4 text-amber-600 animate-spin shrink-0" />
                       <span className="flex-1">
-                        {scanStage === "original"
+                        {scanStage === "reference"
+                          ? `Reading transaction number${scanProgress > 0 ? `: ${scanProgress}%` : "..."}`
+                          : scanStage === "original"
                           ? `Checking original receipt${scanProgress > 0 ? `: ${scanProgress}%` : "..."}`
                           : scanProgress > 0
                             ? `Reading receipt: ${scanProgress}%`
                             : "Preparing automatic reading..."}{" "}
-                        You can submit now without waiting.
+                        You can enter the receipt amount manually while we read it.
                       </span>
                       <button
                         type="button"
@@ -806,8 +793,18 @@ export default function PaymentInstructionsCard({
 
                   {/* OCR Parsed / Editable Fields */}
                   <div className="space-y-2.5 pt-1">
+                    <dl aria-label="Receipt payment details" className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl bg-gray-50 p-3 text-sm">
+                      <div className="min-w-0">
+                        <dt className="text-gray-600">Transaction number</dt>
+                        <dd className="font-mono font-bold text-gray-950 break-all mt-1">{refInput || (isScanning ? "Reading..." : "Not entered")}</dd>
+                      </div>
+                      <div className="min-w-0">
+                        <dt className="text-gray-600">Amount paid</dt>
+                        <dd className="font-bold text-gray-950 break-all mt-1">{amountInput ? `${amountInput} Birr` : isScanning ? "Reading..." : "Not entered"}</dd>
+                      </div>
+                    </dl>
                     <details className="rounded-xl border border-gray-200 p-3">
-                      <summary className="cursor-pointer min-h-11 flex items-center font-semibold text-sm text-gray-800">Payment details (optional)</summary>
+                      <summary className="cursor-pointer min-h-11 flex items-center font-semibold text-sm text-amber-800 underline">Check or edit payment details</summary>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       {/* Transaction Reference input */}
                       <div>
@@ -835,15 +832,19 @@ export default function PaymentInstructionsCard({
                         </label>
                         <input
                           type="number"
-                          step="any"
+                          step="0.01"
+                          min="0.01"
                           value={amountInput}
                           onChange={(e) => {
                             manualEdits.current.amount = true;
                             setAmountInput(e.target.value);
+                            setErrorMessage("");
                           }}
                           disabled={isUploading}
                           aria-label="Amount Paid (Birr)"
-                          placeholder={String(targetRequiredAmount)}
+                          aria-invalid={amountInput !== "" && !amountMatches}
+                          aria-describedby={amountFeedbackId}
+                          placeholder="Amount shown on receipt"
                           className="w-full px-3 py-2 text-xs font-black border-2 border-gray-200 rounded-xl focus:border-amber-500 focus:outline-none"
                         />
                       </div>
@@ -858,26 +859,15 @@ export default function PaymentInstructionsCard({
                       </div>
                     )}
 
-                    {/* Discrepancy Warning Banner (underpayment detection) */}
-                    {hasDiscrepancy && (
-                      <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-300 flex items-start gap-2 text-xs text-amber-900 font-semibold">
-                        <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                        <div>
-                          <strong>Underpayment Warning:</strong> Receipt amount
-                          ({numericAmountInput} Birr) is less than{" "}
-                          {paymentStatus === "partially_paid"
-                            ? "remaining balance"
-                            : "order total"}{" "}
-                          ({targetRequiredAmount} Birr). Shortfall:{" "}
-                          <strong>{shortfall} Birr</strong>.
-                        </div>
+                    {!amountMatches && (
+                      <div id={amountFeedbackId} role="status" aria-live="polite" className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 flex items-start gap-2 text-xs text-rose-900 font-semibold">
+                        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                        <span>{amountValidationMessage}</span>
                       </div>
                     )}
 
-                    {!hasDiscrepancy &&
-                      numericAmountInput >= targetRequiredAmount &&
-                      targetRequiredAmount > 0 && (
-                        <div className="p-2 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center gap-2 text-xs text-emerald-800 font-bold">
+                    {amountMatches && (
+                        <div id={amountFeedbackId} className="p-2 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center gap-2 text-xs text-emerald-800 font-bold">
                           <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                           <span>
                             {paymentStatus === "partially_paid"
@@ -892,11 +882,24 @@ export default function PaymentInstructionsCard({
 
               {/* Error & Success Feedback */}
               {errorMessage && (
-                <div role="alert" className="order-first p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-800">
+                <div role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-800">
                   {errorMessage}
                 </div>
               )}
 
+              {(selectedFile || refInput.trim()) && (
+                <div className="receipt-submit-actions">
+                  <button
+                    type="submit"
+                    disabled={isUploading || !amountMatches}
+                    aria-describedby={selectedFile && !amountMatches ? amountFeedbackId : undefined}
+                    className="w-full min-h-12 py-3 px-4 rounded-xl bg-amber-700 hover:bg-amber-800 active:bg-amber-900 text-white font-bold text-sm shadow-sm transition flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {isUploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <UploadCloud className="w-4 h-4" />}
+                    {isUploading ? "Submitting receipt..." : "Submit receipt"}
+                  </button>
+                </div>
+              )}
             </form>
           </div>
         )}

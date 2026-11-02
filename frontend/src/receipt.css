@@ -1,0 +1,23 @@
+.receipt-submit-actions {
+  padding-top: 0.75rem;
+  background: white;
+}
+
+@media (max-width: 639px) {
+  .receipt-upload-form {
+    padding-bottom: 0.75rem;
+  }
+  .receipt-submit-actions {
+    position: sticky;
+    bottom: calc(66px + env(safe-area-inset-bottom, 0px));
+    z-index: 30;
+    padding: 0.75rem;
+    border: 1px solid #e5e7eb;
+    border-radius: 1rem;
+    box-shadow: 0 -4px 16px #0000000d;
+  }
+  .receipt-upload-form input {
+    font-size: 16px;
+    scroll-margin-block: 6rem 11rem;
+  }
+}

@@ -1,3 +1,44 @@
+// Read reference labels before falling back to recognizable code shapes. Keep
+// characters exactly as OCR read them; never guess O/0, I/1 or missing digits.
+function extractTransactionReference(rawText) {
+  const source = rawText.replace(/\r\n?/g, "\n").replace(/\u00a0/g, " ");
+  const candidates = new Map();
+  const add = (value) => {
+    if (!value || value.length < 6 || value.length > 40) return;
+    const mixed = /^[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*$/.test(value) &&
+      /[A-Za-z]/.test(value) && /[0-9]/.test(value);
+    const numeric = /^[0-9]{8,40}$/.test(value);
+    if (mixed || numeric) candidates.set(value.toUpperCase(), value);
+  };
+
+  const identifier = String.raw`(?:number|no\.?|id)`;
+  const referenceLabel = String.raw`(?:reference|ref\.?)(?:\s*${identifier})?`;
+  const labels = new RegExp(
+    String.raw`\b(?:transaction\s*(?:${referenceLabel}|${identifier}|#)|txn\s*(?:${referenceLabel}|${identifier}|#)|voucher\s*${identifier}|${referenceLabel})(?![A-Za-z])[\s.:#=\-]*`,
+    "gi",
+  );
+  for (const label of source.matchAll(labels)) {
+    const valueText = source.slice(label.index + label[0].length);
+    // Spaces around the separators of a complete dotted reference are layout,
+    // not inferred characters. Leave other split/ambiguous tokens for review.
+    // A period followed by whitespace/end is sentence punctuation, not ID data.
+    const dotted = valueText.match(/^T\d{6}\s*\.\s*\d{4}\s*\.\s*[A-Za-z0-9]+(?![A-Za-z0-9/-]|\.(?!\s|$))/i);
+    const token = valueText.match(/^[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*(?![A-Za-z0-9/-]|\.(?!\s|$))/);
+    add(dotted ? dotted[0].replace(/\s/g, "") : token?.[0]);
+  }
+
+  // Without an explicit transaction label, only use recognizable prefixes;
+  // never select arbitrary numbers such as a phone, account or amount.
+  for (const match of source.matchAll(/\bT\d{6}\s*\.\s*\d{4}\s*\.\s*[A-Za-z0-9]+(?![A-Za-z0-9/-]|\.(?!\s|$))/gi)) {
+    add(match[0].replace(/\s/g, ""));
+  }
+  for (const match of source.matchAll(/\bFT[A-Za-z0-9]{6,38}(?![A-Za-z0-9/-]|\.(?!\s|$))/gi)) {
+    add(match[0]);
+  }
+  // Multiple different references require review instead of picking the first.
+  return candidates.size === 1 ? [...candidates.values()][0] : "";
+}
+
 /**
  * Parses raw text extracted from Ethiopian banking & Telebirr receipts
  */
@@ -27,23 +68,7 @@ export function parseReceiptText(rawText = "") {
   }
 
   // 2. Extract Transaction Reference
-  let reference = "";
-  const telebirrRefMatch =
-    text.match(/\b(T\d{6}\.\d{4}\.[A-Za-z0-9]+)\b/i) ||
-    text.match(
-      /(?:transaction\s*(?:no|number|id)|txn\s*id)[\s:]*([A-Za-z0-9.]+)/i,
-    );
-
-  const cbeRefMatch =
-    text.match(
-      /(?:voucher\s*(?:no|number)|transaction\s*id|txn\s*ref|ref(?:erence)?\s*(?:no)?)[\s:]*([A-Za-z0-9]+)/i,
-    ) || text.match(/\b(FT[0-9]{8,12})\b/i);
-
-  if (telebirrRefMatch) {
-    reference = telebirrRefMatch[1] || telebirrRefMatch[0];
-  } else if (cbeRefMatch) {
-    reference = cbeRefMatch[1] || cbeRefMatch[0];
-  }
+  const reference = extractTransactionReference(rawText);
 
   // 3. Extract Amount
   let amount = null;

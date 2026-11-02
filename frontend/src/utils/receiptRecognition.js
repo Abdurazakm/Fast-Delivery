@@ -12,8 +12,8 @@ function plausibleReference(value) {
     value.length >= 6 &&
     value.length <= 40 &&
     /^[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*$/.test(value) &&
-    /[A-Za-z]/.test(value) &&
-    /[0-9]/.test(value)
+    ((/[A-Za-z]/.test(value) && /[0-9]/.test(value)) ||
+      /^[0-9]{8,40}$/.test(value))
   );
 }
 
@@ -24,14 +24,23 @@ function assess(reading) {
   const confident =
     Number.isFinite(reading.confidence) &&
     reading.confidence >= MIN_OCR_CONFIDENCE;
+  const matchesReference = (word) => word.text?.replace(/\.$/, "").toUpperCase() === parsed.reference.toUpperCase();
+  const referenceLine = (reading.lines || []).find((line) => (line.words || []).some(matchesReference));
+  const referenceWord = referenceLine?.words.find(matchesReference);
+  const referenceConfident = confident && (!referenceWord ||
+    (Number.isFinite(referenceWord.confidence) && referenceWord.confidence >= MIN_OCR_CONFIDENCE));
   return {
     ...reading,
     parsed,
     referenceValid,
     amountValid,
     confident,
+    referenceConfident,
+    referenceConfidence: referenceWord?.confidence ?? reading.confidence,
+    referenceRegion: referenceLine?.bbox || referenceWord?.bbox,
     needsReview:
       !referenceValid ||
+      !referenceConfident ||
       !amountValid ||
       !confident ||
       parsed.provider === "unknown",
@@ -49,10 +58,23 @@ export async function recognizeReceipt(
     const first = assess(await scanner.scan(file, { signal, onProgress }));
     signal?.throwIfAborted();
     let second;
+    let referenceRetry;
     let retryFailed = false;
     // Repeating an unchanged original image cannot recover detail. Limit to one
     // extra pass, reuse the same worker, and preserve cancellation throughout.
-    if (first.needsReview && first.resized) {
+    const canFocusReference = first.referenceValid && !first.referenceConfident &&
+      first.confident && first.amountValid && first.parsed.provider !== "unknown" && first.referenceRegion;
+    if (canFocusReference) {
+      onStage("reference");
+      try {
+        referenceRetry = assess(await scanner.scan(file, {
+          signal, onProgress, referenceRegion: first.referenceRegion,
+        }));
+      } catch (error) {
+        if (signal?.aborted || error?.name === "AbortError") throw error;
+        retryFailed = true;
+      }
+    } else if (first.needsReview && first.resized) {
       onStage("original");
       try {
         second = assess(
@@ -91,8 +113,8 @@ export async function recognizeReceipt(
     // Only use confidently read fields; conflicting values are left for the
     // customer to enter, even when the original pass has a higher mean score.
     const readings = [second, first].filter(Boolean);
-    const referenceReading = readings.find(
-      (value) => value.confident && value.referenceValid,
+    const referenceReading = [referenceRetry, ...readings].filter(Boolean).find(
+      (value) => value.referenceConfident && value.referenceValid,
     );
     const amountReading = readings.find(
       (value) => value.confident && value.amountValid,
@@ -119,6 +141,9 @@ export async function recognizeReceipt(
         provider: "payment provider",
       };
       reviewWarning = `Readings disagreed on the ${conflicts.map((field) => labels[field]).join(" and ")}. Check the original receipt and enter the correct details, or submit the screenshot for review.`;
+    } else if (!reference && amount !== null) {
+      reviewWarning =
+        "The amount was read, but the transaction number could not be read confidently. Enter it from the original receipt, or submit the screenshot for our team to check.";
     } else if (needsReview) {
       reviewWarning =
         "Some payment details could not be read confidently. Check the original receipt, enter the details, or submit the screenshot for review.";
@@ -141,21 +166,22 @@ export async function recognizeReceipt(
         ].join(" ") || null,
       // The server reparses rawText as a fallback. Do not let that resurrect a
       // rejected/conflicting value when a field is deliberately left empty.
-      rawText: needsReview ? "" : preferred.parsed.rawText,
+      rawText: needsReview || referenceRetry ? "" : preferred.parsed.rawText,
       confidence: preferred.confidence,
+      referenceConfidence: referenceReading?.referenceConfidence ?? null,
       needsReview,
       conflicts,
       reviewWarning,
-      retryAttempted: Boolean(second) || retryFailed,
-      attempts: second || retryFailed ? 2 : 1,
+      retryAttempted: Boolean(second || referenceRetry) || retryFailed,
+      attempts: second || referenceRetry || retryFailed ? 2 : 1,
       timings: {
         queueMs: first.timings?.queueMs || 0,
         preparationMs:
           (first.timings?.preparationMs || 0) +
-          (second?.timings?.preparationMs || 0),
+          ((second || referenceRetry)?.timings?.preparationMs || 0),
         recognitionMs:
           (first.timings?.recognitionMs || 0) +
-          (second?.timings?.recognitionMs || 0),
+          ((second || referenceRetry)?.timings?.recognitionMs || 0),
         totalMs: Math.round(performance.now() - started),
       },
     };

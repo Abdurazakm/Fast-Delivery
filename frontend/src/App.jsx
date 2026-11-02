@@ -32,7 +32,7 @@ import PageLoader from "./components/PageLoader";
 
 
 /* ------------------ Modal ------------------ */
-function Modal({ title, message, onClose }) {
+function Modal({ title, message, onClose, closeLabel = "Back to Home" }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
@@ -46,7 +46,7 @@ function Modal({ title, message, onClose }) {
             onClick={onClose}
             className="bg-amber-600 hover:bg-amber-700 transition text-white px-4 py-2 rounded-md"
           >
-            Back to Home
+            {closeLabel}
           </button>
         </div>
       </div>
@@ -77,7 +77,7 @@ const getEATNowParts = (referenceDate = new Date()) => {
   };
 };
 
-const checkAvailability = (availability, serverOffsetMs) => {
+const checkAvailability = (availability, serverOffsetMs, ignoreCutoff = false) => {
   if (!availability) return true; // default: available
 
   const now = new Date(Date.now() + serverOffsetMs);
@@ -93,12 +93,13 @@ const checkAvailability = (availability, serverOffsetMs) => {
 
   if (availability.isTemporarilyClosed) return false;
 
-  return workingDay && beforeClosing;
+  return workingDay && (ignoreCutoff || beforeClosing);
 };
 
 /* ---------------- Protected Route ---------------- */
 function ProtectedRoute({ children, user, loadingUser, availability, serverOffsetMs }) {
   const navigate = useNavigate();
+  const location = useLocation();
 
   if (loadingUser) {
     return (
@@ -110,7 +111,18 @@ function ProtectedRoute({ children, user, loadingUser, availability, serverOffse
   }
   if (user?.role === "admin") return children;
 
-  const serviceAvailable = checkAvailability(availability, serverOffsetMs);
+  const isEmployee = ["employ", "employee"].includes(String(user?.role || "").toLowerCase());
+  if (isEmployee && new URLSearchParams(location.search).has("edit")) {
+    return (
+      <Modal
+        title="Adding orders only"
+        message="Employees can add orders, but cannot edit or delete existing orders."
+        closeLabel="Add a new order"
+        onClose={() => navigate("/order", { replace: true })}
+      />
+    );
+  }
+  const serviceAvailable = checkAvailability(availability, serverOffsetMs, isEmployee);
 
   if (!serviceAvailable) {
     const now = new Date(Date.now() + serverOffsetMs);

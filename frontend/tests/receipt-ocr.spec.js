@@ -7,6 +7,104 @@ const receipt = {
   buffer: Buffer.from([1, 2, 3, 4]),
 };
 
+for (const label of ["Transaction No.:", "Reference Number:", "", "transaction ID:"]) {
+  test(`parsed transaction number reaches payment proof: ${label || "unlabelled FT code"}`, async ({ page }) => {
+    await page.route("**/src/utils/receiptOcr*", (route) => route.fulfill({
+      contentType: "application/javascript",
+      body: `
+        import { recognizeReceipt } from "/src/utils/receiptRecognition.js";
+        export function warmReceiptScanner() { return Promise.resolve(); }
+        export function scanReceiptImage(file, onProgress, options) {
+          const scanner = { scan: async () => ({ text: ${JSON.stringify(`CBE\n${label} FT26102AB9X7. Reason: MB Transfer\nAmount: 275.00 ETB`)}, confidence: 95, resized: true }) };
+          return recognizeReceipt(scanner, file, { ...options, onProgress });
+        }
+      `,
+    }));
+    await page.reload();
+    await page.locator('input[type="file"]').setInputFiles(receipt);
+    await page.getByText("Check or edit payment details", { exact: true }).click();
+    await expect(page.getByLabel("Transaction Reference / ID")).toHaveValue("FT26102AB9X7");
+    await expect(page.getByLabel("Amount Paid (Birr)")).toHaveValue("275");
+    let payload;
+    await page.route("**/payment-proof", async (route) => {
+      payload = route.request().postDataBuffer().toString();
+      await route.fulfill({ json: { order: { paymentStatus: "verifying" } } });
+    });
+    await page.getByRole("button", { name: "Submit receipt" }).click();
+    await expect(page.locator("#order-next-step")).toContainText("Payment verification pending");
+    expect(payload).toContain('name="transactionRef"\r\n\r\nFT26102AB9X7');
+    expect(payload).toContain('filename="receipt.png"');
+  });
+}
+
+test("focused reference retry keeps manual entry and early submission available", async ({ page }) => {
+  await page.locator('input[type="file"]').setInputFiles(receipt);
+  await page.evaluate(() => window.ocrOptions[0].onStage("reference"));
+  await expect(page.getByText(/Reading transaction number/)).toBeVisible();
+  await page.getByText("Check or edit payment details", { exact: true }).click();
+  await page.getByLabel("Transaction Reference / ID").fill("MANUAL123");
+  await page.getByLabel("Amount Paid (Birr)").fill("275");
+  await expect(page.getByRole("button", { name: "Submit receipt" })).toBeEnabled();
+  await page.evaluate(() => window.ocrRequests[0]({ success: true, reference: "LATE123", amount: 275 }));
+  await expect(page.getByLabel("Transaction Reference / ID")).toHaveValue("MANUAL123");
+});
+
+for (const width of [320, 375, 430, 768]) {
+  test(`receipt action follows details and clears navigation at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.locator('input[type="file"]').setInputFiles(receipt);
+    await page.evaluate(() => window.ocrRequests[0]({
+      success: true, reference: "FT123456ABC", amount: 275,
+      reviewWarning: "Check the original receipt before submitting.",
+    }));
+    const form = page.locator(".receipt-upload-form");
+    const button = form.getByRole("button", { name: "Submit receipt", exact: true });
+    await expect(button).toHaveCount(1);
+    await expect(form.locator("dl")).toContainText("FT123456ABC");
+    await expect(form.locator("dl")).toContainText("275 Birr");
+    expect(await button.evaluate((element) => {
+      const form = element.closest("form");
+      const details = form.querySelector("details");
+      return Boolean(details.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING);
+    })).toBe(true);
+
+    for (const expanded of [false, true]) {
+      if (expanded) await page.getByText("Check or edit payment details", { exact: true }).click();
+      await form.evaluate((element) => window.scrollTo({ top: scrollY + element.getBoundingClientRect().top - 100, behavior: "instant" }));
+      if (width >= 640) await button.scrollIntoViewIfNeeded();
+      await expect(button).toBeInViewport();
+      const nav = page.getByRole("navigation", { name: "Mobile Navigation" });
+      const rect = await button.boundingBox();
+      if (await nav.isVisible()) {
+        const navRect = await nav.boundingBox();
+        expect(rect.y + rect.height).toBeLessThanOrEqual(navRect.y - 8);
+      }
+      expect(await button.evaluate((element) => {
+        const rect = element.getBoundingClientRect();
+        return element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+      })).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.screenshot({ path: `test-results/receipt-action-${width}-${expanded ? "expanded" : "summary"}.png` });
+    }
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+    await expect(button).not.toBeInViewport();
+  });
+}
+
+test("Change receipt replaces the image and ignores the previous reading", async ({ page }) => {
+  await page.locator('input[type="file"]').setInputFiles(receipt);
+  const chooserPromise = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Change receipt", exact: true }).click();
+  const chooser = await chooserPromise;
+  await chooser.setFiles({ ...receipt, name: "replacement.png" });
+  await page.evaluate(() => window.ocrRequests[0]({ success: true, reference: "OLD123", amount: 100 }));
+  await expect(page.getByText("replacement.png", { exact: true })).toBeVisible();
+  await expect(page.locator(".receipt-upload-form dl")).not.toContainText("OLD123");
+  await page.evaluate(() => window.ocrRequests[1]({ success: true, reference: "NEW123", amount: 275 }));
+  await expect(page.locator(".receipt-upload-form dl")).toContainText("NEW123");
+  await expect(page.getByRole("button", { name: "Submit receipt", exact: true })).toBeEnabled();
+});
+
 test.beforeEach(async ({ page }) => {
   await page.route("**/socket.io/**", (route) => route.abort());
   await page.route("**/api/**", (route) =>
@@ -43,7 +141,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto("/track/FD-123456");
 });
 
-test("preloads OCR and allows original receipt submission while recognition is pending", async ({
+test("preloads OCR and allows submission during recognition after manual amount confirmation", async ({
   page,
 }) => {
   await expect
@@ -51,8 +149,11 @@ test("preloads OCR and allows original receipt submission while recognition is p
     .toBeGreaterThan(0);
   await page.locator('input[type="file"]').setInputFiles(receipt);
   await expect(page.getByLabel("Transaction Reference / ID")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Submit receipt", exact: true })).toBeDisabled();
+  await page.getByText("Check or edit payment details", { exact: true }).click();
+  await page.getByLabel("Amount Paid (Birr)").fill("275");
   await expect(
-    page.getByRole("button", { name: "Submit receipt & track order", exact: true }),
+    page.getByRole("button", { name: "Submit receipt", exact: true }),
   ).toBeEnabled();
   let submitted;
   await page.route("**/payment-proof", async (route) => {
@@ -60,7 +161,7 @@ test("preloads OCR and allows original receipt submission while recognition is p
     await route.fulfill({ json: {} });
   });
   await page
-    .getByRole("button", { name: "Submit receipt & track order", exact: true })
+    .getByRole("button", { name: "Submit receipt", exact: true })
     .click();
   await expect(
     page.getByText("Receipt submitted! Verification is in progress."),
@@ -79,7 +180,7 @@ test("late OCR results do not overwrite manual corrections", async ({
   page,
 }) => {
   await page.locator('input[type="file"]').setInputFiles(receipt);
-  await page.getByText("Payment details (optional)", { exact: true }).click();
+  await page.getByText("Check or edit payment details", { exact: true }).click();
   await page.getByLabel("Transaction Reference / ID").fill("MANUAL123");
   await page.getByLabel("Amount Paid (Birr)").fill("275");
   await page.evaluate(() =>
@@ -103,7 +204,7 @@ test("removing a receipt ignores its result while a replacement is reading", asy
   page,
 }) => {
   await page.locator('input[type="file"]').setInputFiles(receipt);
-  await page.getByText("Payment details (optional)", { exact: true }).click();
+  await page.getByText("Check or edit payment details", { exact: true }).click();
   await page.getByRole("button", { name: "Remove", exact: true }).click();
   await page
     .locator('input[type="file"]')
@@ -158,14 +259,14 @@ test("original-image retry remains editable and does not overwrite manual input"
   page,
 }) => {
   await page.locator('input[type="file"]').setInputFiles(receipt);
-  await page.getByText("Payment details (optional)", { exact: true }).click();
+  await page.getByText("Check or edit payment details", { exact: true }).click();
   await page.evaluate(() => window.ocrOptions[0].onStage("original"));
   await expect(page.getByText(/Checking original receipt/)).toBeVisible();
   await page.getByLabel("Transaction Reference / ID").fill("MANUAL123");
   await page.getByLabel("Amount Paid (Birr)").fill("1250");
   await expect(
-    page.getByRole("button", { name: "Submit receipt & track order", exact: true }),
-  ).toBeEnabled();
+    page.getByRole("button", { name: "Submit receipt", exact: true }),
+  ).toBeDisabled();
   await page.evaluate(() =>
     window.ocrRequests[0]({
       success: true,
@@ -181,27 +282,30 @@ test("original-image retry remains editable and does not overwrite manual input"
     "MANUAL123",
   );
   await expect(page.getByLabel("Amount Paid (Birr)")).toHaveValue("1250");
+  await expect(page.getByRole("button", { name: "Submit receipt", exact: true })).toBeDisabled();
+  await expect(page.getByText(/975.00 Birr over/)).toBeVisible();
+  await page.getByLabel("Amount Paid (Birr)").fill("275");
   let payload;
   await page.route("**/payment-proof", async (route) => {
     payload = route.request().postDataBuffer().toString();
     await route.fulfill({ json: {} });
   });
   await page
-    .getByRole("button", { name: "Submit receipt & track order", exact: true })
+    .getByRole("button", { name: "Submit receipt", exact: true })
     .click();
   await expect(
     page.getByText("Receipt submitted! Verification is in progress."),
   ).toBeVisible();
   expect(payload).toContain("MANUAL123");
-  expect(payload).toContain("1250");
+  expect(payload).toContain("275");
   expect(payload).not.toContain('name="ocrRawText"');
 });
 
-test("conflicting readings show a warning and submit only the original proof", async ({
+test("conflicting readings require a confirmed amount before submitting the original proof", async ({
   page,
 }) => {
   await page.locator('input[type="file"]').setInputFiles(receipt);
-  await page.getByText("Payment details (optional)", { exact: true }).click();
+  await page.getByText("Check or edit payment details", { exact: true }).click();
   await page.evaluate(() =>
     window.ocrRequests[0]({
       success: true,
@@ -222,19 +326,22 @@ test("conflicting readings show a warning and submit only the original proof", a
   ).toBeVisible();
   await expect(page.getByLabel("Amount Paid (Birr)")).toHaveValue("");
   await expect(page.getByLabel("Transaction Reference / ID")).toHaveValue("");
+  await expect(page.getByRole("button", { name: "Submit receipt", exact: true })).toBeDisabled();
+  await page.getByLabel("Amount Paid (Birr)").fill("275");
   let payload;
   await page.route("**/payment-proof", async (route) => {
     payload = route.request().postDataBuffer().toString();
     await route.fulfill({ json: {} });
   });
   await page
-    .getByRole("button", { name: "Submit receipt & track order", exact: true })
+    .getByRole("button", { name: "Submit receipt", exact: true })
     .click();
   await expect(
     page.getByText("Receipt submitted! Verification is in progress."),
   ).toBeVisible();
   expect(payload).toContain('name="receiptImage"');
-  for (const field of ["ocrRawText", "transactionRef", "amountPaid"]) {
+  expect(payload).toContain('name="amountPaid"');
+  for (const field of ["ocrRawText", "transactionRef"]) {
     expect(payload).not.toContain(`name="${field}"`);
   }
 });
@@ -243,7 +350,7 @@ test("stopping the original-image retry discards its late result", async ({
   page,
 }) => {
   await page.locator('input[type="file"]').setInputFiles(receipt);
-  await page.getByText("Payment details (optional)", { exact: true }).click();
+  await page.getByText("Check or edit payment details", { exact: true }).click();
   await page.evaluate(() => window.ocrOptions[0].onStage("original"));
   await page.getByRole("button", { name: "Stop reading" }).click();
   await page.evaluate(() =>
@@ -252,15 +359,17 @@ test("stopping the original-image retry discards its late result", async ({
   await expect(page.getByLabel("Transaction Reference / ID")).toHaveValue("");
   await expect(page.getByLabel("Amount Paid (Birr)")).toHaveValue("");
   await expect(
-    page.getByRole("button", { name: "Submit receipt & track order", exact: true }),
-  ).toBeEnabled();
+    page.getByRole("button", { name: "Submit receipt", exact: true }),
+  ).toBeDisabled();
 });
 
 
-test("receipt-only upload moves to pending verification without waiting for OCR", async ({ page }) => {
+test("receipt with manually confirmed amount moves to pending verification without waiting for OCR", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 900 });
   await page.locator('input[type="file"]').setInputFiles(receipt);
   await expect(page.getByLabel("Transaction Reference / ID")).toBeHidden();
+  await page.getByText("Check or edit payment details", { exact: true }).click();
+  await page.getByLabel("Amount Paid (Birr)").fill("275");
   await page.screenshot({ path: "test-results/receipt-submit-375.png", fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   let payload;
@@ -268,12 +377,12 @@ test("receipt-only upload moves to pending verification without waiting for OCR"
     payload = route.request().postDataBuffer().toString();
     await route.fulfill({ json: { order: { paymentStatus: "verifying", paymentProofUrl: "/uploads/receipt.png" } } });
   });
-  await page.getByRole("button", { name: "Submit receipt & track order" }).click();
+  await page.getByRole("button", { name: "Submit receipt" }).click();
   await expect(page.locator("#order-next-step")).toContainText("Payment verification pending");
   await expect(page.locator("#order-next-step")).toBeFocused();
-  await expect(page.getByRole("button", { name: "Submit receipt & track order" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Submit receipt" })).toHaveCount(0);
   expect(payload).toContain('filename="receipt.png"');
-  expect(payload).not.toContain('name="amountPaid"');
+  expect(payload).toContain('name="amountPaid"');
   expect(payload).not.toContain('name="transactionRef"');
   await page.evaluate(() => window.ocrRequests[0]({ success: true, reference: "LATE123", amount: 275 }));
   await expect(page.locator("#order-next-step")).toContainText("Payment verification pending");
@@ -281,7 +390,7 @@ test("receipt-only upload moves to pending verification without waiting for OCR"
 
 test("upload failure retains receipt and corrections for retry", async ({ page }) => {
   await page.locator('input[type="file"]').setInputFiles(receipt);
-  await page.getByText("Payment details (optional)", { exact: true }).click();
+  await page.getByText("Check or edit payment details", { exact: true }).click();
   await page.getByLabel("Transaction Reference / ID").fill("MANUAL123");
   await page.getByLabel("Amount Paid (Birr)").fill("275");
   let calls = 0;
@@ -290,13 +399,57 @@ test("upload failure retains receipt and corrections for retry", async ({ page }
     if (calls === 1) await route.fulfill({ status: 503, json: { message: "Please retry upload" } });
     else await route.fulfill({ json: { order: { paymentStatus: "verifying" } } });
   });
-  await page.getByRole("button", { name: "Submit receipt & track order" }).click();
+  await page.getByRole("button", { name: "Submit receipt" }).click();
   await expect(page.getByRole("alert")).toHaveText("Please retry upload");
   await expect(page.getByLabel("Transaction Reference / ID")).toHaveValue("MANUAL123");
   await expect(page.getByLabel("Amount Paid (Birr)")).toHaveValue("275");
   await expect(page.getByText("receipt.png", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Submit receipt & track order" }).click();
+  await page.getByRole("button", { name: "Submit receipt" }).click();
   await expect(page.locator("#order-next-step")).toContainText("Payment verification pending");
+});
+
+for (const [amount, difference] of [[250, '25.00 Birr short'], [300, '25.00 Birr over']]) {
+  test(`mismatched receipt ${amount} blocks submission and explains the difference`, async ({ page }) => {
+    let uploads = 0;
+    await page.route('**/payment-proof', route => { uploads++; return route.fulfill({ json: {} }); });
+    await page.locator('input[type="file"]').setInputFiles(receipt);
+    await page.evaluate(amount => window.ocrRequests[0]({ success: true, amount }), amount);
+    await expect(page.getByText(new RegExp(difference))).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Submit receipt', exact: true })).toBeDisabled();
+    // A programmatic form submission must also be blocked by the handler.
+    await page.locator('.receipt-upload-form').evaluate(form => form.requestSubmit());
+    expect(uploads).toBe(0);
+    await page.getByText('Check or edit payment details', { exact: true }).click();
+    await page.getByLabel('Amount Paid (Birr)').fill('275');
+    await expect(page.getByRole('button', { name: 'Submit receipt', exact: true })).toBeEnabled();
+    await expect(page.getByText(/does not match/)).toHaveCount(0);
+  });
+}
+
+test('partial order compares the receipt against the remaining balance', async ({ page }) => {
+  await page.route('**/api/orders/track/FD-123456', route => route.fulfill({ json: {
+    trackingCode: 'FD-123456', status: 'pending', paymentMethod: 'online',
+    paymentStatus: 'partially_paid', total: 275.3, amountPaid: 100.1, items: [],
+  } }));
+  await page.reload();
+  await page.locator('input[type="file"]').setInputFiles(receipt);
+  await page.evaluate(() => window.ocrRequests[0]({ success: true, amount: 275.3 }));
+  await expect(page.getByText(/does not match the remaining balance of 175.20 Birr/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Submit receipt', exact: true })).toBeDisabled();
+  await page.getByText('Check or edit payment details', { exact: true }).click();
+  await page.getByLabel('Amount Paid (Birr)').fill('175.20');
+  await expect(page.getByRole('button', { name: 'Submit receipt', exact: true })).toBeEnabled();
+});
+
+test('server mismatch rejection retains the receipt and displays the updated amount due', async ({ page }) => {
+  await page.locator('input[type="file"]').setInputFiles(receipt);
+  await page.evaluate(() => window.ocrRequests[0]({ success: true, amount: 275 }));
+  await page.route('**/payment-proof', route => route.fulfill({ status: 400, json: {
+    code: 'RECEIPT_AMOUNT_MISMATCH', message: 'Receipt amount 275.00 Birr does not match the order total of 300.00 Birr. It is 25.00 Birr short.',
+  } }));
+  await page.getByRole('button', { name: 'Submit receipt', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('25.00 Birr short');
+  await expect(page.getByText('receipt.png', { exact: true })).toBeVisible();
 });
 
 for (const [status, paymentMethod, paymentStatus, heading] of [

@@ -156,7 +156,10 @@ export default function TrackingInfoCard({
   const [serviceDays, setServiceDays] = useState([]);
   const [cutoffHour, setCutoffHour] = useState(18);
   const [cutoffTime, setCutoffTime] = useState("18:00");
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [currentUserRole, setCurrentUserRole] = useState(null);
+  const isAdmin = currentUserRole === "admin";
+  const isEmployee = ["employ", "employee"].includes(currentUserRole);
+  const canModifyOrders = currentUserRole !== null && !isEmployee;
   const [showTimeline, setShowTimeline] = useState(false);
   const [showItems, setShowItems] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
@@ -332,16 +335,16 @@ export default function TrackingInfoCard({
     const fetchCurrentUser = async () => {
       const token = localStorage.getItem("token");
       if (!token) {
-        setIsAdmin(false);
+        setCurrentUserRole("");
         return;
       }
       try {
         const res = await API.get("/auth/me", {
           headers: { Authorization: `Bearer ${token}` },
         });
-        setIsAdmin(res.data?.role === "admin");
+        setCurrentUserRole(String(res.data?.role || "").toLowerCase());
       } catch {
-        setIsAdmin(false);
+        setCurrentUserRole(null);
       }
     };
     fetchCurrentUser();
@@ -360,8 +363,8 @@ export default function TrackingInfoCard({
   };
 
   const isOrderActive = currentStatus !== "delivered" && !isCanceled;
-  const canEdit = isOrderActive && (isAdmin || isBeforeCutoff());
-  const canCancel = isOrderActive && (isAdmin || isBeforeCutoff());
+  const canEdit = canModifyOrders && isOrderActive && (isAdmin || isBeforeCutoff());
+  const canCancel = canModifyOrders && isOrderActive && (isAdmin || isBeforeCutoff());
 
   const getEstimatedDeliveryString = () => {
     if (!cutoffTime) return null;
@@ -433,7 +436,7 @@ export default function TrackingInfoCard({
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4 }}
-      className="bg-white rounded-3xl border border-gray-100 shadow-xl overflow-hidden"
+      className="bg-white rounded-3xl border border-gray-100 shadow-xl overflow-clip"
     >
       {/* Toast Notification */}
       <AnimatePresence>
@@ -767,7 +770,7 @@ export default function TrackingInfoCard({
         {/* Action Buttons: Edit, Cancel, Full Page Link */}
         <div className="flex flex-wrap items-center gap-2 pt-1">
           {/* Edit Order */}
-          {isOrderActive && (
+          {isOrderActive && canModifyOrders && (
             <button
               onClick={handleEdit}
               disabled={!canEdit}
@@ -784,7 +787,7 @@ export default function TrackingInfoCard({
           )}
 
           {/* Cancel Order */}
-          {isOrderActive && (
+          {isOrderActive && canModifyOrders && (
             <button
               onClick={() => {
                 if (canCancel) setShowCancelModal(true);
@@ -822,7 +825,12 @@ export default function TrackingInfoCard({
         </div>
 
         {/* Small subtle notice only when editing is locked after cutoff */}
-        {isOrderActive && !canEdit && !isAdmin && (
+        {isOrderActive && isEmployee && (
+          <p className="text-xs text-gray-500 text-center mt-1">
+            Employees can add orders, but cannot edit or delete existing orders.
+          </p>
+        )}
+        {isOrderActive && canModifyOrders && !canEdit && !isAdmin && (
           <p className="text-[11px] text-gray-400 text-center font-medium mt-0.5">
             Order modifications are locked after cutoff ({cutoffTime}).
           </p>

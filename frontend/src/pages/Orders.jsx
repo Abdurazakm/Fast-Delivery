@@ -702,6 +702,7 @@ export default function Order({ user: propUser } = {}) {
   const isUserAdmin = ["admin", "employ", "employee", "supleyer"].includes(
     userRole,
   );
+  const isEmployee = ["employ", "employee"].includes(userRole);
   const [items, setItems] = useState(() => {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
@@ -894,7 +895,7 @@ export default function Order({ user: propUser } = {}) {
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const code = params.get("edit");
-    if (!code) return;
+    if (!code || isEmployee) return;
 
     setEditCode(code);
     setEditMode(true);
@@ -948,7 +949,7 @@ export default function Order({ user: propUser } = {}) {
     };
 
     fetchOrderForEdit();
-  }, [location.search]);
+  }, [location.search, isEmployee]);
 
   const hasPrefilledDelivery = Boolean(
     !isUserAdmin &&
@@ -1340,6 +1341,10 @@ export default function Order({ user: propUser } = {}) {
 
     try {
       if (editMode && editCode) {
+        if (isEmployee) {
+          setMessage("Employees can add orders, but cannot edit existing orders.");
+          return;
+        }
         const token = localStorage.getItem("token");
         const headers = token ? { Authorization: `Bearer ${token}` } : {};
         const res = await API.put(`/orders/track/${editCode}`, payload, {
@@ -1712,9 +1717,9 @@ export default function Order({ user: propUser } = {}) {
                       Active Order Already Exists
                     </h3>
                     <p className="text-xs sm:text-sm text-gray-600 mt-1 leading-relaxed">
-                      A recent active order already exists for this phone
-                      number. Edit the previous order instead of creating a new
-                      one.
+                      {isEmployee
+                        ? "A recent active order already exists for this phone number. View it to check whether another order is needed."
+                        : "A recent active order already exists for this phone number. Edit the previous order instead of creating a new one."}
                     </p>
                     <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gray-50 border border-gray-200 text-xs font-medium text-gray-700">
                       <span>Existing Order:</span>
@@ -1735,6 +1740,7 @@ export default function Order({ user: propUser } = {}) {
               </div>
 
               <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-gray-100">
+                {!isEmployee && (
                 <button
                   type="button"
                   onClick={() => {
@@ -1747,6 +1753,7 @@ export default function Order({ user: propUser } = {}) {
                   <Pencil className="w-3.5 h-3.5" />
                   <span>Edit Previous Order</span>
                 </button>
+                )}
 
                 <button
                   type="button"
@@ -1770,7 +1777,7 @@ export default function Order({ user: propUser } = {}) {
                     disabled={loading}
                     className="py-2.5 px-3.5 rounded-xl bg-rose-600 hover:bg-rose-700 active:scale-98 text-white font-bold text-xs transition cursor-pointer"
                   >
-                    Create Anyway (Admin)
+                    {isEmployee ? "Create Another Order" : "Create Anyway (Admin)"}
                   </button>
                 )}
               </div>

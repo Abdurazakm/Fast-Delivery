@@ -13,7 +13,7 @@ export default function OrderNextStep({ order }) {
     title = payment === "rejected" ? "Your payment needs attention" : payment === "partially_paid" ? "Complete the remaining payment" : "Upload your payment receipt";
     description = payment === "rejected"
       ? "Your previous proof was not approved. Check the payment details and submit a clear receipt for review."
-      : "After transferring, submit your screenshot. You can continue without waiting for automatic reading.";
+      : "After transferring, choose your screenshot and check that its amount matches the amount due. You can enter the receipt amount manually while it is being read.";
     paymentAction = true;
   } else if (status === "delivered") {
     title = "Your order has been delivered";

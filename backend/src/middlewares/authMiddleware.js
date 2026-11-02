@@ -22,6 +22,16 @@ function adminMiddleware(req, res, next) {
   next();
 }
 
+function preventEmployeeOrderChanges(req, res, next) {
+  const role = String(req.user?.role || '').toLowerCase();
+  if (role === 'employ' || role === 'employee') {
+    return res.status(403).json({
+      message: 'Employees can add orders, but cannot edit or delete existing orders.',
+    });
+  }
+  return next();
+}
+
 function adminOrEmployMiddleware(req, res, next) {
   if (!req.user) return res.status(401).json({ message: 'Unauthorized' });
   const role = String(req.user.role || '').toLowerCase();
@@ -50,4 +60,5 @@ module.exports = {
   adminMiddleware,
   adminOrEmployMiddleware,
   adminEmploySupleyerReadMiddleware,
+  preventEmployeeOrderChanges,
 };

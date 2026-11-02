@@ -10,6 +10,7 @@ const {
   adminMiddleware,
   adminOrEmployMiddleware,
   adminEmploySupleyerReadMiddleware,
+  preventEmployeeOrderChanges,
 } = require("../middlewares/authMiddleware");
 
 const {
@@ -962,11 +963,32 @@ router.post(
       }
 
       // Determine amount paid
-      let resolvedAmountPaid = 0;
-      if (amountPaid && !isNaN(Number(amountPaid))) {
-        resolvedAmountPaid = Number(amountPaid);
-      } else if (parsedOcr.amount) {
-        resolvedAmountPaid = parsedOcr.amount;
+      const resolvedAmountPaid = Number(amountPaid ?? parsedOcr.amount);
+      const receiptCents = Math.round(resolvedAmountPaid * 100);
+      const requiredAmount = order.paymentStatus === "partially_paid"
+        ? Math.max(0, Number(order.total) - (Number(order.amountPaid) || 0))
+        : Number(order.total);
+      const requiredCents = Math.round(requiredAmount * 100);
+      const amountLabel = order.paymentStatus === "partially_paid" ? "remaining balance" : "order total";
+      let amountError;
+      if (!Number.isFinite(resolvedAmountPaid) || resolvedAmountPaid <= 0 ||
+          !Number.isSafeInteger(receiptCents) ||
+          Math.abs(resolvedAmountPaid * 100 - receiptCents) >= 0.000001) {
+        amountError = {
+          code: "RECEIPT_AMOUNT_REQUIRED",
+          message: `Enter the amount shown on your receipt (up to 2 decimal places). It must match the ${amountLabel} of ${requiredAmount.toFixed(2)} Birr.`,
+        };
+      } else if (!Number.isSafeInteger(requiredCents) || requiredCents <= 0) {
+        amountError = { code: "NO_PAYMENT_DUE", message: "There is no outstanding balance for this order. Refresh the order before submitting a receipt." };
+      } else if (receiptCents !== requiredCents) {
+        amountError = {
+          code: "RECEIPT_AMOUNT_MISMATCH",
+          message: `Receipt amount ${resolvedAmountPaid.toFixed(2)} Birr does not match the ${amountLabel} of ${requiredAmount.toFixed(2)} Birr. It is ${(Math.abs(receiptCents - requiredCents) / 100).toFixed(2)} Birr ${receiptCents < requiredCents ? "short" : "over"}. Choose the correct receipt, or correct the reading only if it differs from your receipt. Contact support if you transferred the wrong amount.`,
+        };
+      }
+      if (amountError) {
+        if (req.file) await deleteUploadedFile(req.file);
+        return res.status(400).json({ ...amountError, expectedAmount: requiredCents / 100 });
       }
 
       const paymentProofUrl = req.file
@@ -978,7 +1000,7 @@ router.post(
       if (resolvedAmountPaid > 0) {
         if (order.paymentStatus === "partially_paid" && (order.amountPaid || 0) > 0) {
           if (resolvedAmountPaid < order.total) {
-            newAmountPaid = (order.amountPaid || 0) + resolvedAmountPaid;
+            newAmountPaid = Math.round((Number(order.amountPaid || 0) + resolvedAmountPaid) * 100) / 100;
           } else {
             newAmountPaid = resolvedAmountPaid;
           }
@@ -1055,7 +1077,7 @@ router.post(
  *  Get Order For Edit Prefill (by Tracking Code)
  * ------------------------
  */
-router.get("/track/:code/edit", async (req, res) => {
+router.get("/track/:code/edit", optionalAuthMiddleware, preventEmployeeOrderChanges, async (req, res) => {
   try {
     const order = await prisma.order.findFirst({
       where: { trackingCode: req.params.code },
@@ -1099,6 +1121,7 @@ router.get("/track/:code/edit", async (req, res) => {
 router.put(
   "/track/:code",
   optionalAuthMiddleware,
+  preventEmployeeOrderChanges,
   checkServiceAvailabilityForNonAdmin,
   async (req, res) => {
     try {
@@ -1303,6 +1326,7 @@ router.put(
 router.delete(
   "/track/:code",
   optionalAuthMiddleware,
+  preventEmployeeOrderChanges,
   checkServiceAvailabilityForNonAdmin,
   async (req, res) => {
     try {

@@ -2,6 +2,35 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createReceiptScanner } from "../src/utils/receiptScanner.js";
 
+test("focused scan uses the prepared image coordinates, word confidence, and the shared worker", async () => {
+  const calls = [];
+  const region = { x0: 10, y0: 20, x1: 200, y1: 40 };
+  const scanner = createReceiptScanner({
+    createWorker: async () => ({
+      recognize: async (image, options, output) => {
+        calls.push({ image, output });
+        return { data: { text: "FT12345AB0.", confidence: 95, blocks: [{ paragraphs: [{ lines: [{ bbox: region, words: [{ text: "FT12345AB0.", confidence: 43, bbox: region }] }] }] }] } };
+      },
+      terminate: async () => {},
+    }),
+    prepareImage: async () => "prepared-image",
+    prepareRegion: async (image, bbox) => {
+      assert.equal(image, "prepared-image");
+      assert.deepEqual(bbox, region);
+      return "focused-image";
+    },
+  });
+  try {
+    const first = await scanner.scan("original-file");
+    assert.equal(first.lines[0].words[0].confidence, 43);
+    await scanner.scan("original-file", { referenceRegion: first.lines[0].bbox });
+    assert.deepEqual(calls.map((call) => call.image), ["prepared-image", "focused-image"]);
+    assert.equal(calls[0].output.blocks, true);
+  } finally {
+    await scanner.dispose();
+  }
+});
+
 function fixture(
   recognize = async (image) => ({ data: { text: image } }),
   idleMs,

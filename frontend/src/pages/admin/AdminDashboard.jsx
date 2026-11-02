@@ -837,9 +837,11 @@ Normal - 110 Birr, Special - 135 Birr
             )}
 
             {/* Plus button */}
-            {isAdmin && (
+            {(isAdmin || isEmploy) && (
               <Link
                 to="/order"
+                aria-label="Add order"
+                title="Add order"
                 className="bg-amber-500 text-white p-2 rounded-full hover:bg-amber-600"
               >
                 <FaPlus />
