@@ -717,22 +717,22 @@ export default function AdminDashboard({ user }) {
 ➡️ Normal Ertib - 110 Birr
 ➡️ Special Ertib - 135 Birr
 
-📲 Order online: https://fetandelivery.netlify.app/
+📲 Order online: https://fetan.delivery/
 📞 Call us optionally: 0954724664`,
     Tuesday: `😋 Tuesday cravings? Fetan Delivery serves your favorite Ertib!
 ➡️ Normal 110 Birr, Special 135 Birr
 
-📲 Order online: https://fetandelivery.netlify.app/
+📲 Order online: https://fetan.delivery/
 📞 Call optionally: 0954724664`,
     Wednesday: `🍴 Midweek treat with Fetan Delivery! 
 Normal - 110 Birr, Special - 135 Birr
 
-📲 Order online: https://fetandelivery.netlify.app/
+📲 Order online: https://fetan.delivery/
 📞 Call optionally: 0954724664`,
     Thursday: `🎉 Almost Friday! Grab your Ertib from Fetan Delivery
 Normal - 110 Birr, Special - 135 Birr
 
-📲 Order online: https://fetandelivery.netlify.app/
+📲 Order online: https://fetan.delivery/
 📞 Call optionally: 0954724664`,
   };
 
@@ -1192,7 +1192,7 @@ Normal - 110 Birr, Special - 135 Birr
                         }. Track it here: ${baseLink}`;
 
                       case "delivered":
-                        return `${greeting}! Your order (Code: ${code}) has been delivered. Thank you for choosing Fetan Delivery! We’d be happy to serve you again — you can place next order during our service hours at https://fetandelivery.netlify.app/. If you have feedback, just reply to this message.`;
+                        return `${greeting}! Your order (Code: ${code}) has been delivered. Thank you for choosing Fetan Delivery! We’d be happy to serve you again — you can place next order during our service hours at https://fetan.delivery/. If you have feedback, just reply to this message.`;
 
                       default:
                         return `${greeting}! Your order (Code: ${code}) is currently: ${
