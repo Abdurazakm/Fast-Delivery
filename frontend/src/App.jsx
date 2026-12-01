@@ -512,7 +512,7 @@ function App() {
     const location = useLocation();
 
     useEffect(() => {
-      const siteUrl = "https://fetandelivery.netlify.app";
+      const siteUrl = "https://fetan.delivery";
       const defaultImage = `${siteUrl}/pwa-512x512.png`;
 
       const routeSeo = {
@@ -520,19 +520,19 @@ function App() {
           title:
             "Fetan Delivery | AASTU Food Delivery in Addis Ababa",
           description:
-            "Fast and reliable food delivery inside AASTU, Addis Ababa Science and Technology University. Order m tuludimtu, leyl's fast food, ertib, sambusa, and boiled egg from Fetan Delivery.",
+            "Order Ertib, Wrap, Fetira, Sambusa, donuts, and boiled eggs at AASTU in Addis Ababa. Get food delivered to your dorm with Fetan Delivery.",
           robots: "index, follow",
         },
         "/menu": {
           title: "Campus Menu | Fetan Delivery AASTU",
           description:
-            "Explore the campus menu of Fetan Delivery inside AASTU. Check prices and availability for Leyla's famous ertib, fetira, sambusa, donuts, and boiled eggs.",
+            "Explore the Fetan Delivery menu at AASTU. Check prices and availability for Ertib, Wrap, Fetira, Sambusa, donuts, and boiled eggs.",
           robots: "index, follow",
         },
         "/order": {
           title: "Order Now | Fetan Delivery AASTU",
           description:
-            "Place your food order quickly inside AASTU with Fetan Delivery. Enjoy fast delivery for ertib, sambusa, boiled egg, and more in Addis Ababa.",
+            "Order Ertib, Wrap, Fetira, Sambusa, donuts, and boiled eggs with Fetan Delivery. Customize your meal for delivery to your AASTU dorm in Addis Ababa.",
           robots: "index, follow",
         },
         "/login": {
@@ -566,7 +566,7 @@ function App() {
         : routeSeo[location.pathname] || routeSeo["/"];
 
       const keywords =
-        "AASTU food delivery, Addis Ababa Science and Technology University food delivery, Addis Ababa university food delivery, m tuludimtu delivery, leyl's fast food delivery, ertib delivery, sambusa delivery, boiled egg delivery, Fetan Delivery, fetandelivery.netlify.app, fast food delivery Addis Ababa";
+        "AASTU food delivery, Addis Ababa Science and Technology University food delivery, Addis Ababa university food delivery, m tuludimtu delivery, leyl's fast food delivery, ertib delivery, wrap delivery, sambusa delivery, boiled egg delivery, Fetan Delivery, fetan.delivery, fast food delivery Addis Ababa";
 
       const updateMetaByName = (name, content) => {
         let tag = document.querySelector(`meta[name=\"${name}\"]`);

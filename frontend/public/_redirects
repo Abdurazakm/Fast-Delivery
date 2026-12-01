@@ -1,1 +1,6 @@
+https://fetandelivery.netlify.app/* https://fetan.delivery/:splat 301!
+http://fetandelivery.netlify.app/* https://fetan.delivery/:splat 301!
+https://www.fetan.delivery/* https://fetan.delivery/:splat 301!
+http://www.fetan.delivery/* https://fetan.delivery/:splat 301!
+
 /*    /index.html   200

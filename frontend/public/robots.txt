@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://fetandelivery.netlify.app/sitemap.xml
+Sitemap: https://fetan.delivery/sitemap.xml
