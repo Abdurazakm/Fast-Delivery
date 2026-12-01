@@ -184,7 +184,7 @@ export function buildTrackingMessage(orderObj = {}) {
       }. Track it here: ${baseLink}`;
 
     case "delivered":
-      return `${greeting}! Your order (Code: ${code}) has been delivered. Thank you for choosing Fetan Delivery! We’d be happy to serve you again — you can place next order during our service hours at https://fetan.delivery/. If you have feedback, just reply to this message.`;
+      return `${greeting}! Your order (Code: ${code}) has been delivered. Thank you for choosing Fetan Delivery! We’d be happy to serve you again — you can place next order during our service hours at https://fetan.delivery/. If you have feedback, just reply to this message.\n\nFor the latest Fetan Delivery news and menu updates, join our Telegram channel: https://t.me/fetandelivery_aastu`;
 
     default:
       return `${greeting}! Your order (Code: ${code}) is currently: ${
