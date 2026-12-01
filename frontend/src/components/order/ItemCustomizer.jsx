@@ -8,15 +8,16 @@ export default function ItemCustomizer({
   DONUT_PACKAGE_OPTIONS,
   describeItem,
 }) {
+  const pricePrefix = item.foodType === "wrap" ? "wrap" : "ertib";
   return (
     <>
-      {/* ERTIB CUSTOMIZATION */}
-      {item.foodType === "ertib" && (
+      {/* SHARED ERTIB AND WRAP CUSTOMIZATION */}
+      {(item.foodType === "ertib" || item.foodType === "wrap") && (
         <div className="space-y-3 pt-1">
           {/* Normal vs Special Pills */}
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
-              Ertib Type
+              {item.foodType === "wrap" ? "Wrap Type (ቂጣ)" : "Ertib Type"}
             </label>
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -33,7 +34,7 @@ export default function ItemCustomizer({
                     : "bg-white text-gray-800 border-gray-200 hover:border-amber-300"
                 }`}
               >
-                Normal ({pricing?.ertibNormalPrice} Birr)
+                Normal ({pricing?.[`${pricePrefix}NormalPrice`]} Birr)
               </button>
               <button
                 type="button"
@@ -49,7 +50,7 @@ export default function ItemCustomizer({
                     : "bg-white text-gray-800 border-gray-200 hover:border-amber-300"
                 }`}
               >
-                Special ({pricing?.ertibSpecialPrice} Birr)
+                Special ({pricing?.[`${pricePrefix}SpecialPrice`]} Birr)
               </button>
             </div>
           </div>

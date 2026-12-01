@@ -93,17 +93,18 @@ router.get("/pricing", authMiddleware, adminMiddleware, async (req, res) => {
 
 router.put("/pricing", authMiddleware, adminMiddleware, async (req, res) => {
   try {
-    const parsed = normalizePricing(req.body || {});
-
     const existing = await prisma.pricing.findFirst({
       orderBy: { id: "asc" },
     });
+    const parsed = normalizePricing({ ...existing, ...(req.body || {}) });
 
     const data = {
       sambusaPrice: parsed.sambusaPrice,
       boiledEggPrice: parsed.boiledEggPrice,
       ertibNormalPrice: parsed.ertibNormalPrice,
       ertibSpecialPrice: parsed.ertibSpecialPrice,
+      wrapNormalPrice: parsed.wrapNormalPrice,
+      wrapSpecialPrice: parsed.wrapSpecialPrice,
       fetiraBasePrice: parsed.fetiraBasePrice,
       fetiraExtraEggPrice: parsed.fetiraExtraEggPrice,
       donut1PairPackagePrice: parsed.donut1PairPackagePrice,
@@ -116,6 +117,8 @@ router.put("/pricing", authMiddleware, adminMiddleware, async (req, res) => {
       boiledEggCost: parsed.boiledEggCost,
       ertibNormalCost: parsed.ertibNormalCost,
       ertibSpecialCost: parsed.ertibSpecialCost,
+      wrapNormalCost: parsed.wrapNormalCost,
+      wrapSpecialCost: parsed.wrapSpecialCost,
       fetiraBaseCost: parsed.fetiraBaseCost,
       fetiraExtraEggCost: parsed.fetiraExtraEggCost,
       donut1PairPackageCost: parsed.donut1PairPackageCost,

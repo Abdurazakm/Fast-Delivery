@@ -20,6 +20,7 @@ import Navbar from "../components/Navbar";
 
 const DEFAULT_ITEM_AVAILABILITY = {
   ertib: true,
+  wrap: true,
   fetira: true,
   donut: true,
   sambusa: true,
@@ -36,6 +37,16 @@ const MENU_ITEMS = [
     desc: "Famous Leyla recipe with crispy felafil & fresh bread. Highly customizable with extra ketchup and double felafil.",
     pricePrefix: "From",
     priceKey: "ertibNormalPrice",
+  },
+  {
+    id: "wrap",
+    name: "Wrap",
+    category: "mains",
+    badge: "Ertib with ቂጣ",
+    emoji: "🌯",
+    desc: "Your favorite Ertib made with ቂጣ instead of ዳቦ. Choose normal or special with all the same toppings and extras.",
+    pricePrefix: "From",
+    priceKey: "wrapNormalPrice",
   },
   {
     id: "fetira",
@@ -384,7 +395,7 @@ export default function Menu({ user: propUser, availability: propAvailability, s
                   : "bg-white text-gray-700 border border-gray-200 hover:bg-gray-50 active:bg-gray-100"
               }`}
             >
-              Main Meals (2)
+              Main Meals ({MENU_ITEMS.filter((item) => item.category === "mains").length})
             </button>
             <button
               onClick={() => setActiveFilter("snacks")}

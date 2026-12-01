@@ -1,7 +1,8 @@
-const FOOD_TYPES = ["ertib", "fetira", "donut", "sambusa", "boiled_egg"];
+const FOOD_TYPES = ["ertib", "wrap", "fetira", "donut", "sambusa", "boiled_egg"];
 
 const FOOD_TYPE_LABELS = {
   ertib: "Ertib",
+  wrap: "Wrap",
   fetira: "Fetira",
   donut: "Donut",
   sambusa: "Sambusa",
@@ -10,6 +11,7 @@ const FOOD_TYPE_LABELS = {
 
 const DEFAULT_ITEM_AVAILABILITY = Object.freeze({
   ertib: true,
+  wrap: true,
   fetira: true,
   donut: true,
   sambusa: true,

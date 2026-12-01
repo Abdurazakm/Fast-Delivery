@@ -3,6 +3,12 @@ import { test, expect } from "@playwright/test";
 const pricing = {
   ertibNormalPrice: 50,
   ertibSpecialPrice: 70,
+  wrapNormalPrice: 80,
+  wrapSpecialPrice: 110,
+  ertibNormalCost: 40,
+  ertibSpecialCost: 55,
+  wrapNormalCost: 60,
+  wrapSpecialCost: 90,
   extraKetchupPrice: 5,
   doubleFelafilPrice: 10,
   fetiraBasePrice: 100,
@@ -27,6 +33,95 @@ const ertib = {
   doubleFelafil: false,
   quantity: 1,
 };
+
+test("Wrap menu entry customizes and submits with its own product identity", async ({ page }) => {
+  await page.goto("/menu");
+  await expect(page.getByRole("button", { name: "Main Meals (3)" })).toBeVisible();
+  await page.getByRole("heading", { name: "Wrap", exact: true }).click();
+  await expect(page).toHaveURL(/order\?food=wrap$/);
+  await page.getByRole("button", { name: "Customize Wrap configuration 1" }).click();
+  await expect(page.getByText("Wrap Type (ቂጣ)", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Special (110 Birr)" }).click();
+  await page.getByRole("button", { name: "Loaded Double Extras" }).click();
+  await page.getByRole("button", { name: /^Review order/ }).click();
+  let payload;
+  await page.route("**/api/orders", async (route) => {
+    payload = route.request().postDataJSON();
+    await route.fulfill({ json: { trackingCode: "FD-123456" } });
+  });
+  await page.route("**/api/orders/track/FD-123456", (route) => route.fulfill({ json: {
+    ...payload, trackingCode: "FD-123456", status: "pending", createdAt: new Date().toISOString(),
+  } }));
+  await page.getByRole("button", { name: "Place order · 125 Birr" }).click();
+  await expect.poll(() => payload).toBeTruthy();
+  expect(payload.items).toEqual([{ ...ertib, foodType: "wrap", ertibType: "special",
+    extraKetchup: true, doubleFelafil: true, unitPrice: 125, lineTotal: 125 }]);
+  await page.getByRole("button", { name: /^Order Summary/ }).click();
+  await expect(page.getByText("Special Wrap", { exact: true })).toBeVisible();
+});
+
+test("Wrap configurations merge by toppings and stay separate from Ertib", async ({ page }) => {
+  await page.goto("/order?food=wrap");
+  await page.getByRole("button", { name: "Customize Wrap configuration 1" }).click();
+  await page.getByRole("button", { name: "No Spice Mild" }).click();
+  await page.getByRole("button", { name: "Add another item", exact: true }).click();
+  await page.getByRole("button", { name: "Add Wrap", exact: true }).click();
+  await page.getByRole("button", { name: "Add Wrap", exact: true }).click();
+  await page.getByRole("button", { name: "Add Ertib", exact: true }).click();
+  await page.getByRole("button", { name: /^Review order/ }).click();
+  await expect(page.getByRole("button", { name: /^Edit Wrap configuration/ })).toHaveCount(2);
+  await expect(page.getByRole("button", { name: /^Edit Ertib configuration/ })).toHaveCount(1);
+  let payload;
+  await page.route("**/api/orders", async (route) => {
+    payload = route.request().postDataJSON();
+    await route.fulfill({ json: { trackingCode: "FD-123456" } });
+  });
+  await page.getByRole("button", { name: "Place order · 290 Birr" }).click();
+  await expect.poll(() => payload).toBeTruthy();
+  expect(payload.items).toEqual(expect.arrayContaining([
+    expect.objectContaining({ foodType: "wrap", spices: false, quantity: 1 }),
+    expect.objectContaining({ foodType: "wrap", spices: true, quantity: 2 }),
+    expect.objectContaining({ foodType: "ertib", quantity: 1 }),
+  ]));
+});
+
+test("sold-out Wrap is disabled on the menu and excluded from the food picker", async ({ page }) => {
+  await page.route("**/api/availability", (route) => route.fulfill({ json: {
+    weeklyDays: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], cutoffTime: "23:59",
+    itemAvailability: { wrap: false },
+  } }));
+  await page.goto("/menu");
+  await expect(page.getByRole("button", { name: "Sold Out", exact: true })).toBeDisabled();
+  await page.goto("/order");
+  await page.getByRole("button", { name: "Add another item", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Add Wrap", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add Ertib", exact: true })).toBeVisible();
+});
+
+test("admin saves separate Wrap prices and costs without changing Ertib", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("token", "mock-admin-token");
+    localStorage.setItem("role", "admin");
+  });
+  await page.route("**/api/auth/me", (route) => route.fulfill({ json: { id: 1, role: "admin", name: "Admin" } }));
+  let saved;
+  await page.route("**/api/admin/pricing", async (route) => {
+    if (route.request().method() === "PUT") saved = route.request().postDataJSON();
+    await route.fulfill({ json: saved || pricing });
+  });
+  await page.goto("/availability");
+  await page.getByRole("button", { name: "Dynamic Pricing & Margins" }).click();
+  await expect(page.getByLabel("Wrap (Normal) customer price", { exact: true })).toHaveValue("80");
+  await page.getByLabel("Wrap (Normal) customer price", { exact: true }).fill("95");
+  await page.getByLabel("Wrap (Special) customer price", { exact: true }).fill("130");
+  await page.getByLabel("Wrap (Normal) food cost", { exact: true }).fill("70");
+  await page.getByLabel("Wrap (Special) food cost", { exact: true }).fill("100");
+  await page.getByRole("button", { name: "Save All Prices", exact: true }).click();
+  await expect.poll(() => saved).toBeTruthy();
+  expect(saved).toMatchObject({ wrapNormalPrice: 95, wrapSpecialPrice: 130,
+    wrapNormalCost: 70, wrapSpecialCost: 100, ertibNormalPrice: 50,
+    ertibSpecialPrice: 70, ertibNormalCost: 40, ertibSpecialCost: 55 });
+});
 
 test.beforeEach(async ({ page }) => {
   await page.route("**/socket.io/**", (route) => route.abort());

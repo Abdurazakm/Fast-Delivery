@@ -29,6 +29,8 @@ const PRICING_FIELDS = [
   "boiledEggPrice",
   "ertibNormalPrice",
   "ertibSpecialPrice",
+  "wrapNormalPrice",
+  "wrapSpecialPrice",
   "fetiraBasePrice",
   "fetiraExtraEggPrice",
   "donut1PairPackagePrice",
@@ -41,6 +43,8 @@ const PRICING_FIELDS = [
   "boiledEggCost",
   "ertibNormalCost",
   "ertibSpecialCost",
+  "wrapNormalCost",
+  "wrapSpecialCost",
   "fetiraBaseCost",
   "fetiraExtraEggCost",
   "donut1PairPackageCost",
@@ -53,6 +57,7 @@ const PRICING_FIELDS = [
 
 const DEFAULT_ITEM_AVAILABILITY = {
   ertib: true,
+  wrap: true,
   fetira: true,
   donut: true,
   sambusa: true,
@@ -64,6 +69,13 @@ const ITEM_CONFIGS = [
     id: "ertib",
     name: "Ertib",
     subtitle: "Signature stuffed flatbread rolls",
+    category: "Main Meal",
+    icon: "🌯",
+  },
+  {
+    id: "wrap",
+    name: "Wrap",
+    subtitle: "Ertib with ቂጣ instead of ዳቦ",
     category: "Main Meal",
     icon: "🌯",
   },
@@ -114,6 +126,18 @@ const PRICING_GROUPS = [
         costKey: "ertibSpecialCost",
         title: "Ertib (Special)",
         note: "Includes extra toppings & fillings",
+      },
+      {
+        priceKey: "wrapNormalPrice",
+        costKey: "wrapNormalCost",
+        title: "Wrap (Normal)",
+        note: "Ertib with ቂጣ, standard portion",
+      },
+      {
+        priceKey: "wrapSpecialPrice",
+        costKey: "wrapSpecialCost",
+        title: "Wrap (Special)",
+        note: "Ertib with ቂጣ, special portion",
       },
       {
         priceKey: "fetiraBasePrice",
@@ -1294,6 +1318,7 @@ export default function AdminAvailability() {
                                   min="0"
                                   step="1"
                                   value={pricing[field.priceKey] ?? ""}
+                                  aria-label={`${field.title} customer price`}
                                   onChange={(e) =>
                                     handlePriceChange(field.priceKey, e.target.value)
                                   }
@@ -1316,6 +1341,7 @@ export default function AdminAvailability() {
                                   min="0"
                                   step="1"
                                   value={pricing[field.costKey] ?? ""}
+                                  aria-label={`${field.title} food cost`}
                                   onChange={(e) =>
                                     handlePriceChange(field.costKey, e.target.value)
                                   }

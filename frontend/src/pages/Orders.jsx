@@ -43,6 +43,7 @@ const FETIRA_DEFAULT_EGGS = 3;
 const DONUT_PACKAGE_OPTIONS = [1, 2];
 const FOOD_TYPE_LABELS = {
   ertib: "Ertib",
+  wrap: "Wrap",
   fetira: "Fetira",
   donut: "Donut",
   sambusa: "Sambusa",
@@ -51,6 +52,7 @@ const FOOD_TYPE_LABELS = {
 
 const DEFAULT_ITEM_AVAILABILITY = {
   ertib: true,
+  wrap: true,
   fetira: true,
   donut: true,
   sambusa: true,
@@ -84,7 +86,7 @@ function buildDefaultItem(foodType = "ertib") {
   }
 
   return {
-    foodType: "ertib",
+    foodType: foodType === "wrap" ? "wrap" : "ertib",
     ertibType: "normal",
     Felafil: true,
     ketchup: true,
@@ -118,7 +120,7 @@ export function areItemsSameSpec(a, b) {
   if (!a || !b) return false;
   if (a.foodType !== b.foodType) return false;
 
-  if (a.foodType === "ertib") {
+  if (a.foodType === "ertib" || a.foodType === "wrap") {
     return (
       (a.ertibType || "normal") === (b.ertibType || "normal") &&
       Boolean(a.Felafil !== false) === Boolean(b.Felafil !== false) &&
@@ -709,7 +711,7 @@ export default function Order({ user: propUser } = {}) {
       const foodQuery = params.get("food");
       if (
         foodQuery &&
-        ["ertib", "sambusa", "boiled_egg", "fetira", "donut"].includes(
+        ["ertib", "wrap", "sambusa", "boiled_egg", "fetira", "donut"].includes(
           foodQuery,
         )
       ) {
@@ -980,10 +982,8 @@ export default function Order({ user: propUser } = {}) {
       return getDonutPackageUnitPrice(item, pricing);
     }
 
-    let base =
-      item.ertibType === "special"
-        ? Number(pricing.ertibSpecialPrice) || 0
-        : Number(pricing.ertibNormalPrice) || 0;
+    const prefix = item.foodType === "wrap" ? "wrap" : "ertib";
+    let base = Number(pricing[`${prefix}${item.ertibType === "special" ? "Special" : "Normal"}Price`]) || 0;
 
     if (item.extraKetchup) base += Number(pricing.extraKetchupPrice) || 0;
     if (item.doubleFelafil) base += Number(pricing.doubleFelafilPrice) || 0;
@@ -1002,6 +1002,8 @@ export default function Order({ user: propUser } = {}) {
         return pricing.fetiraBasePrice;
       case "donut":
         return pricing.donut1PairPackagePrice;
+      case "wrap":
+        return pricing.wrapNormalPrice;
       case "ertib":
       default:
         return pricing.ertibNormalPrice;
@@ -1201,7 +1203,7 @@ export default function Order({ user: propUser } = {}) {
     if (item.spices === false) condiments.push("No spices");
 
     const condStr = condiments.length > 0 ? condiments.join(", ") : "Plain";
-    return `${qtyPrefix}${typeLabel} Ertib (${condStr})`;
+    return `${qtyPrefix}${typeLabel} ${FOOD_TYPE_LABELS[item.foodType] || "Ertib"} (${condStr})`;
   };
 
   const handleReview = (e) => {

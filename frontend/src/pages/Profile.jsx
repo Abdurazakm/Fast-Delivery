@@ -40,6 +40,7 @@ import {
 
 const FOOD_EMOJIS = {
   ertib: "🍲",
+  wrap: "🌯",
   fetira: "🥞",
   sambusa: "🥟",
   donut: "🍩",

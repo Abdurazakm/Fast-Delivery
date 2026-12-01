@@ -3,6 +3,8 @@ const DEFAULT_PRICING = {
   boiledEggPrice: 30,
   ertibNormalPrice: 145,
   ertibSpecialPrice: 170,
+  wrapNormalPrice: 145,
+  wrapSpecialPrice: 170,
   fetiraBasePrice: 150,
   fetiraExtraEggPrice: 30,
   donut1PairPackagePrice: 50,
@@ -15,6 +17,8 @@ const DEFAULT_PRICING = {
   boiledEggCost: 22,
   ertibNormalCost: 125,
   ertibSpecialCost: 150,
+  wrapNormalCost: 125,
+  wrapSpecialCost: 150,
   fetiraBaseCost: 130,
   fetiraExtraEggCost: 30,
   donut1PairPackageCost: 40,
@@ -53,6 +57,8 @@ function normalizePricing(value = {}) {
       value.fetiraBasePrice,
       DEFAULT_PRICING.fetiraBasePrice,
     ),
+    wrapNormalPrice: toNonNegativeNumber(value.wrapNormalPrice, DEFAULT_PRICING.wrapNormalPrice),
+    wrapSpecialPrice: toNonNegativeNumber(value.wrapSpecialPrice, DEFAULT_PRICING.wrapSpecialPrice),
     fetiraExtraEggPrice: toNonNegativeNumber(
       value.fetiraExtraEggPrice,
       DEFAULT_PRICING.fetiraExtraEggPrice,
@@ -104,6 +110,8 @@ function normalizePricing(value = {}) {
       value.fetiraBaseCost,
       DEFAULT_PRICING.fetiraBaseCost,
     ),
+    wrapNormalCost: toNonNegativeNumber(value.wrapNormalCost, DEFAULT_PRICING.wrapNormalCost),
+    wrapSpecialCost: toNonNegativeNumber(value.wrapSpecialCost, DEFAULT_PRICING.wrapSpecialCost),
     fetiraExtraEggCost: toNonNegativeNumber(
       value.fetiraExtraEggCost,
       DEFAULT_PRICING.fetiraExtraEggCost,
@@ -189,10 +197,8 @@ function calcUnitPrice(item, pricing = DEFAULT_PRICING) {
     return getDonutPackageUnitPrice(item?.donutPairsPerPackage, safePricing);
   }
 
-  let base =
-    item?.ertibType === "special"
-      ? safePricing.ertibSpecialPrice
-      : safePricing.ertibNormalPrice;
+  const prefix = item?.foodType === "wrap" ? "wrap" : "ertib";
+  let base = safePricing[`${prefix}${item?.ertibType === "special" ? "Special" : "Normal"}Price`];
 
   if (item?.extraKetchup) base += safePricing.extraKetchupPrice;
   if (item?.doubleFelafil) base += safePricing.doubleFelafilPrice;
@@ -222,10 +228,8 @@ function calcUnitEstimatedCost(item, pricing = DEFAULT_PRICING) {
     return getDonutPackageUnitCost(item?.donutPairsPerPackage, safePricing);
   }
 
-  let base =
-    item?.ertibType === "special"
-      ? safePricing.ertibSpecialCost
-      : safePricing.ertibNormalCost;
+  const prefix = item?.foodType === "wrap" ? "wrap" : "ertib";
+  let base = safePricing[`${prefix}${item?.ertibType === "special" ? "Special" : "Normal"}Cost`];
 
   if (item?.extraKetchup) base += safePricing.extraKetchupCost;
   if (item?.doubleFelafil) base += safePricing.doubleFelafilCost;

@@ -33,7 +33,7 @@ export default function AddItemPicker({
           const price = getBasePriceForFoodType(foodType);
           const quantity = items.filter((item) => item.foodType === foodType)
             .reduce((sum, item) => sum + (Number(item.quantity) || 1), 0);
-          const customizable = ["ertib", "fetira", "donut"].includes(foodType);
+          const customizable = ["ertib", "wrap", "fetira", "donut"].includes(foodType);
           const label = FOOD_TYPE_LABELS[foodType];
           return (
             <div key={foodType} className="rounded-2xl border border-gray-200 p-3 space-y-3">

@@ -401,12 +401,10 @@ export default function AdminDashboard({ user }) {
       return Math.max(0, perPairRate * pairs);
     }
 
-    // Ertib
+    // Ertib and Wrap have separate base prices and shared extras.
     const type = (item?.ertibType || "").toLowerCase();
-    let base =
-      type === "special"
-        ? Number(pricing.ertibSpecialPrice) || 0
-        : Number(pricing.ertibNormalPrice) || 0;
+    const prefix = item.foodType === "wrap" ? "wrap" : "ertib";
+    let base = Number(pricing[`${prefix}${type === "special" ? "Special" : "Normal"}Price`]) || 0;
     if (item?.extraKetchup) base += Number(pricing.extraKetchupPrice) || 0;
     if (item?.doubleFelafil) base += Number(pricing.doubleFelafilPrice) || 0;
     return base;
@@ -448,10 +446,8 @@ export default function AdminDashboard({ user }) {
     }
 
     const type = (item?.ertibType || "").toLowerCase();
-    let base =
-      type === "special"
-        ? Number(pricing.ertibSpecialCost) || 0
-        : Number(pricing.ertibNormalCost) || 0;
+    const prefix = item.foodType === "wrap" ? "wrap" : "ertib";
+    let base = Number(pricing[`${prefix}${type === "special" ? "Special" : "Normal"}Cost`]) || 0;
 
     if (item?.extraKetchup) base += Number(pricing.extraKetchupCost) || 0;
     if (item?.doubleFelafil || item?.extraFelafil) {
@@ -526,7 +522,7 @@ export default function AdminDashboard({ user }) {
         ertibProfit += lineProfit;
       } else {
         // Ertib logic
-        let base = item.ertibType;
+        const base = `${item.ertibType}${item.foodType === "wrap" ? " Wrap" : ""}`;
 
         // Ketchup/Spices
         let cond = "";
@@ -601,6 +597,8 @@ export default function AdminDashboard({ user }) {
 
   let normalCount = 0;
   let specialCount = 0;
+  let normalWrapCount = 0;
+  let specialWrapCount = 0;
   let extraKetchupCount = 0;
   let doubleFelafilCount = 0;
   let sambusaCount = 0; // New
@@ -629,8 +627,13 @@ export default function AdminDashboard({ user }) {
         donutTotalCount += qty * pairs * 2;
       } else {
         const type = (item?.ertibType || "").toLowerCase();
-        if (type === "normal") normalCount += qty;
-        if (type === "special") specialCount += qty;
+        if (item.foodType === "wrap") {
+          if (type === "normal") normalWrapCount += qty;
+          if (type === "special") specialWrapCount += qty;
+        } else {
+          if (type === "normal") normalCount += qty;
+          if (type === "special") specialCount += qty;
+        }
         if (item?.extraKetchup) extraKetchupCount += qty;
         if (item?.doubleFelafil || item?.extraFelafil)
           doubleFelafilCount += qty;
@@ -946,7 +949,7 @@ Normal - 110 Birr, Special - 135 Birr
             <thead style={{ backgroundColor: "#fef3c7" }}>
               <tr>
                 <th style={{ border: "1px solid #fbbf24", padding: "4px" }}>
-                  Ertib Type
+                  Item Type
                 </th>
                 <th style={{ border: "1px solid #fbbf24", padding: "4px" }}>
                   Quantity
@@ -968,6 +971,22 @@ Normal - 110 Birr, Special - 135 Birr
                 </td>
                 <td style={{ border: "1px solid #fbbf24", padding: "4px" }}>
                   {specialCount}
+                </td>
+              </tr>
+              <tr>
+                <td style={{ border: "1px solid #fbbf24", padding: "4px" }}>
+                  Normal Wrap (ቂጣ)
+                </td>
+                <td style={{ border: "1px solid #fbbf24", padding: "4px" }}>
+                  {normalWrapCount}
+                </td>
+              </tr>
+              <tr>
+                <td style={{ border: "1px solid #fbbf24", padding: "4px" }}>
+                  Special Wrap (ቂጣ)
+                </td>
+                <td style={{ border: "1px solid #fbbf24", padding: "4px" }}>
+                  {specialWrapCount}
                 </td>
               </tr>
               <tr>
@@ -1274,7 +1293,7 @@ Normal - 110 Birr, Special - 135 Birr
                             foodDesc = `${qty} × Donut package (${pairs} pairs, ${totalDonuts} donuts total)`;
                           } else {
                             // Ertib base
-                            foodDesc = `${item.quantity} × ${item.ertibType}`;
+                            foodDesc = `${item.quantity} × ${item.ertibType}${item.foodType === "wrap" ? " Wrap (ቂጣ)" : ""}`;
 
                             // Ketchup/Spices
                             if (item.ketchup && item.spices)

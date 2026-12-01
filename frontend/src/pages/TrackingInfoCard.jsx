@@ -277,8 +277,8 @@ export default function TrackingInfoCard({
       const pairs = Number(item.donutPairsPerPackage) || 1;
       tags.push(`${pairs} pair${pairs > 1 ? "s" : ""} (${pairs * 2} donuts)`);
     } else {
-      const type = item.ertibType === "special" ? "Special Ertib" : "Normal Ertib";
-      name = type;
+      const type = item.ertibType === "special" ? "Special" : "Normal";
+      name = `${type} ${item.foodType === "wrap" ? "Wrap" : "Ertib"}`;
 
       if (item.spices && item.ketchup) tags.push("Spices & Ketchup");
       else if (item.spices && !item.ketchup) tags.push("Only Spices");

@@ -20,6 +20,20 @@ Open the local URL printed by Vite. Frontend and backend dependencies must be in
 
 Development disables service workers and Firebase push registration so cached workers cannot intercept Vite modules. Existing app workers are automatically replaced and unregistered, followed by a reload. Production worker behavior is unchanged. If an older tab is still showing a network error, keep Vite running and hard-refresh the tab with Ctrl+Shift+R.
 
+**Wrap menu pricing**
+
+Wrap uses ቂጣ instead of ዳቦ and shares Ertib's customization options. Its normal/special selling prices and food costs are configured separately under Admin Availability > Dynamic Pricing & Margins. Extra ketchup and double felafil retain the shared add-on rates.
+
+Before starting the updated backend against the intended database, apply the migration and regenerate Prisma Client:
+
+```powershell
+cd backend
+npm run migrate:deploy
+npx prisma generate
+```
+
+The Wrap pricing migration copies existing Ertib prices and costs once to preserve current behavior. Set the actual Wrap amounts in admin afterward; future Ertib pricing changes do not change Wrap pricing.
+
 **Receipt OCR performance**
 
 The payment section preloads a shared OCR worker and reuses it across scans. Oversized receipts are resized to a maximum 1,600px edge for recognition; the original file is uploaded unchanged. The worker is released after two idle minutes and restarted when needed. OCR is optional autofill: customers can edit fields, stop recognition, or enter the receipt amount manually and submit while recognition continues. Submission requires the detected/entered amount to exactly match the amount due. Manual edits and replacement receipts are protected from stale results. Payment proofs still require the existing server verification process.

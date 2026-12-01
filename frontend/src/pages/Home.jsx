@@ -29,6 +29,7 @@ import Logo from "../components/Logo";
 
 const DEFAULT_ITEM_AVAILABILITY = {
   ertib: true,
+  wrap: true,
   fetira: true,
   donut: true,
   sambusa: true,
@@ -41,6 +42,12 @@ const MENU_ITEMS = [
     name: "Ertib",
     emoji: "🍲",
     desc: "Famous Leyla recipe with crispy felafil & fresh bread",
+  },
+  {
+    id: "wrap",
+    name: "Wrap",
+    emoji: "🌯",
+    desc: "Ertib with ቂጣ instead of ዳቦ, with the same toppings & extras",
   },
   {
     id: "fetira",
