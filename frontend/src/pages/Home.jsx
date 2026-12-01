@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { FaTelegram } from "react-icons/fa";
 import {
   ArrowRight,
   Phone,
@@ -404,6 +405,25 @@ export default function Home() {
               <ArrowRight className="w-4 h-4 text-amber-600 group-hover:translate-x-0.5 transition-transform" />
             </Link>
           </div>
+
+          <a
+            href="https://t.me/fetandelivery_aastu"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Join fetan delivery on Telegram (opens in a new tab)"
+            className="mx-auto flex w-full max-w-xl items-center gap-3 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-left transition hover:border-sky-300 hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sky-600"
+          >
+            <FaTelegram className="h-10 w-10 shrink-0 text-[#229ED9]" aria-hidden="true" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-extrabold text-sky-950">
+                Join our Telegram channel
+              </span>
+              <span className="block text-xs text-sky-800 mt-0.5">
+                fetan delivery · Menu updates & announcements
+              </span>
+            </span>
+            <ExternalLink className="h-4 w-4 shrink-0 text-sky-700" aria-hidden="true" />
+          </a>
         </section>
 
         {/* Active Orders Section (If logged-in and active orders exist) */}
@@ -543,7 +563,7 @@ export default function Home() {
               © {new Date().getFullYear()} Fetan Delivery. Exclusively for AASTU Students.
             </p>
             <a
-              href="https://abdurazakmohammed.vercel.app/"
+              href="https://abdurazak.dev/"
               target="_blank"
               rel="noopener noreferrer"
               className="text-gray-600 hover:text-amber-700 font-medium transition flex items-center gap-1"

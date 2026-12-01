@@ -542,7 +542,7 @@ export default function Menu({ user: propUser, availability: propAvailability, s
             © {new Date().getFullYear()} Fetan Delivery Service — Exclusively for AASTU Students.
           </p>
           <a
-            href="https://abdurazakmohammed.vercel.app/"
+            href="https://abdurazak.dev/"
             target="_blank"
             rel="noopener noreferrer"
             className="text-gray-600 hover:text-amber-700 font-medium transition flex items-center gap-1"
