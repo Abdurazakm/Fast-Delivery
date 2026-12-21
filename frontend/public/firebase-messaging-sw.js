@@ -96,31 +96,40 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(clients.claim());
 });
 
+// Shown when the app is opened without a connection. Kept inline so it never
+// depends on the network or on a cache the phone may have cleared.
+const OFFLINE_PAGE = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>No connection | Fetan Delivery</title>
+<style>
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;text-align:center;font-family:system-ui,sans-serif;color:#0f172a;background:#fff}
+h1{font-size:20px;margin:0 0 8px}p{margin:0 0 20px;color:#475569;max-width:320px;line-height:1.5}
+button{padding:12px 24px;border:0;border-radius:12px;background:#b45309;color:#fff;font:inherit;font-weight:700}
+</style>
+</head>
+<body>
+<h1>No internet connection</h1>
+<p>Fetan Delivery needs a connection to load. It will reopen by itself when you are back online.</p>
+<button type="button" onclick="location.reload()">Try again</button>
+<script>addEventListener("online",function(){location.reload()})</script>
+</body>
+</html>`;
+
+// Only page loads are handled. Scripts, images and API calls go straight to the
+// network: answering those with a fake "Offline" response broke the app's start.
 self.addEventListener("fetch", (event) => {
-  // Pass-through fetch handler required for PWA installation criteria
-  if (event.request.method !== "GET") return;
-  const url = event.request.url;
-  if (
-    url.startsWith("chrome-extension") ||
-    url.includes("/@vite/") ||
-    url.includes("/api/") ||
-    url.includes("?v=") ||
-    url.includes("socket.io")
-  ) {
-    return;
-  }
+  if (event.request.mode !== "navigate") return;
   event.respondWith(
-    fetch(event.request).catch(async () => {
-      try {
-        const cached = await caches.match(event.request);
-        if (cached) return cached;
-      } catch (_) {}
-      return new Response("Offline", {
-        status: 503,
-        statusText: "Service Unavailable",
-        headers: { "Content-Type": "text/plain" },
-      });
-    })
+    fetch(event.request).catch(
+      () =>
+        new Response(OFFLINE_PAGE, {
+          status: 503,
+          statusText: "Service Unavailable",
+          headers: { "Content-Type": "text/html; charset=utf-8" },
+        }),
+    ),
   );
 });
-

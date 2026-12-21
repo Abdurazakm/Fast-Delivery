@@ -21,6 +21,7 @@ import API from "../api";
 import MobileBottomNav from "../components/MobileBottomNav";
 import Navbar from "../components/Navbar";
 import Logo from "../components/Logo";
+import Toast from "./Toast";
 
 export default function Register({ onLoginSuccess }) {
   const [formData, setFormData] = useState({

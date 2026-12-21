@@ -2,6 +2,7 @@
 export function createReceiptScanner({
   createWorker,
   prepareImage,
+  prepareOriginal = async (file) => file,
   prepareRegion = prepareReceiptRegion,
   idleMs = 120000,
 }) {
@@ -61,7 +62,7 @@ export function createReceiptScanner({
         // Decode/resize and engine initialization can run concurrently.
         const prepared = await Promise.all([
           ensureWorker(),
-          original ? Promise.resolve(file) : prepareImage(file),
+          original ? prepareOriginal(file) : prepareImage(file),
         ]);
         worker = prepared[0];
         const image = prepared[1];
@@ -181,19 +182,20 @@ export async function prepareReceiptRegion(file, region) {
 
 // The original File is never changed; only OCR receives the smaller PNG copy.
 export async function prepareReceiptImage(file, maxEdge = 1600) {
-  let source;
   let objectUrl;
   try {
-    if (typeof createImageBitmap === "function") {
-      source = await createImageBitmap(file);
-    } else {
-      objectUrl = URL.createObjectURL(file);
-      source = new Image();
+    // Draw from an <img>, and do not call decode() or createImageBitmap(): those
+    // unpack every pixel first (about 190 MB for a 48 MP photo), which can crash
+    // phones with little memory. Drawing lets the browser decode JPEGs smaller.
+    objectUrl = URL.createObjectURL(file);
+    const source = new Image();
+    await new Promise((resolve, reject) => {
+      source.onload = resolve;
+      source.onerror = () => reject(new Error("Could not open this image."));
       source.src = objectUrl;
-      await source.decode();
-    }
-    const width = source.naturalWidth || source.width;
-    const height = source.naturalHeight || source.height;
+    });
+    const width = source.naturalWidth;
+    const height = source.naturalHeight;
     const scale = Math.min(1, maxEdge / Math.max(width, height));
     if (scale === 1) return file;
     const canvas = document.createElement("canvas");
@@ -209,7 +211,6 @@ export async function prepareReceiptImage(file, maxEdge = 1600) {
       canvas.toBlob((blob) => resolve(blob || file), "image/png"),
     );
   } finally {
-    source?.close?.();
     if (objectUrl) URL.revokeObjectURL(objectUrl);
   }
 }

@@ -236,6 +236,76 @@
         </div>
       </div>
     </div>
+    <!-- Recover when the app code cannot start (weak signal, a page kept from before
+         a deploy, or a browser that is too old). Keep this ES5: it has to run on
+         exactly the phones that cannot run the app. -->
+    <script>
+      (function () {
+        var RETRY_KEY = "fetan_boot_retry";
+        var started = false;
+        var handled = false;
+
+        function show(title, text) {
+          var loader = document.getElementById("fetan-preloader");
+          if (started || !loader) return;
+          var box = document.getElementById("fetan-boot-message");
+          if (!box) {
+            box = document.createElement("div");
+            box.id = "fetan-boot-message";
+            box.setAttribute("role", "alert");
+            box.style.cssText = "margin-top:24px;padding:0 24px;max-width:340px;text-align:center;color:#334155;font-size:14px;line-height:1.5";
+            loader.appendChild(box);
+          }
+          box.innerHTML = "<strong></strong><p style='margin:6px 0 16px'></p>" +
+            "<button type='button' style='padding:12px 24px;border:0;border-radius:12px;background:#b45309;color:#fff;font-weight:700;font-size:14px'>Reload</button>";
+          box.children[0].textContent = title;
+          box.children[1].textContent = text;
+          box.children[2].onclick = function () { location.reload(); };
+        }
+
+        function tooOld() {
+          handled = true;
+          show("Please update your browser", "This phone's browser is too old to run Fetan Delivery. Update Chrome from the Play Store (on iPhone, update iOS), then open the app again.");
+        }
+
+        function loadFailed() {
+          if (started || handled) return;
+          handled = true;
+          // Reload once by itself. Without storage, never loop: ask instead.
+          var retried = "1";
+          try {
+            retried = sessionStorage.getItem(RETRY_KEY);
+            sessionStorage.setItem(RETRY_KEY, "1");
+          } catch (e) { retried = "1"; }
+          if (!retried) {
+            setTimeout(function () { location.reload(); }, 1000);
+            return;
+          }
+          show("Could not load the app", "Check your internet connection, then try again.");
+          window.addEventListener("online", function () { location.reload(); });
+        }
+
+        window.addEventListener("error", function (event) {
+          if (started) return;
+          var target = event.target;
+          if (target && target.tagName === "SCRIPT" && target.type === "module") loadFailed();
+          else if (/SyntaxError/.test(event.message || "")) tooOld();
+        }, true);
+
+        setTimeout(function () {
+          if (!handled) show("Still loading", "Your connection looks slow. You can keep waiting or reload.");
+        }, 25000);
+
+        window.__fetanBoot = {
+          tooOld: tooOld,
+          started: function () {
+            started = true;
+            try { sessionStorage.removeItem(RETRY_KEY); } catch (e) { /* Storage is blocked. */ }
+          }
+        };
+      })();
+    </script>
+    <script nomodule>window.__fetanBoot.tooOld();</script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

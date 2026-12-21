@@ -34,9 +34,18 @@ npx prisma generate
 
 The Wrap pricing migration copies existing Ertib prices and costs once to preserve current behavior. Set the actual Wrap amounts in admin afterward; future Ertib pricing changes do not change Wrap pricing.
 
+**When the installed app cannot start**
+
+- `frontend/index.html` holds a small ES5 script that watches startup. If the app code fails to download, it reloads once and then shows a message with a Reload button. Browsers too old to run the app are told to update.
+- `AppErrorBoundary` shows a message with Reload and Home page buttons when a page fails to render, instead of a blank screen.
+- `storageFallback.js` keeps storage in memory when the browser blocks it. The app works, but sign-in is forgotten when it closes.
+- The service worker only handles page loads, and shows an offline page that reopens by itself when the connection returns.
+
+These are covered by `frontend/tests/pwa-resilience.spec.js`. Apps installed from the old `fetandelivery.netlify.app` address should be removed and installed again from `fetan.delivery`: phones treat the two addresses as different apps, so sign-in and notifications do not carry over.
+
 **Receipt OCR performance**
 
-The payment section preloads a shared OCR worker and reuses it across scans. Oversized receipts are resized to a maximum 1,600px edge for recognition; the original file is uploaded unchanged. The worker is released after two idle minutes and restarted when needed. OCR is optional autofill: customers can edit fields, stop recognition, or enter the receipt amount manually and submit while recognition continues. Submission requires the detected/entered amount to exactly match the amount due. Manual edits and replacement receipts are protected from stale results. Payment proofs still require the existing server verification process.
+The payment section preloads a shared OCR worker and reuses it across scans. Oversized receipts are resized to a maximum 1,600px edge for recognition; the original file is uploaded unchanged. The worker is released after two idle minutes and restarted when needed. Phones that report 2 GB of memory or less skip preloading and load the worker when a receipt is chosen. Images are shrunk through an `<img>` element rather than `createImageBitmap`, which would unpack a full-size camera photo into memory. OCR is optional autofill: customers can edit fields, stop recognition, or enter the receipt amount manually and submit while recognition continues. Submission requires the detected/entered amount to exactly match the amount due. Manual edits and replacement receipts are protected from stale results. Payment proofs still require the existing server verification process.
 
 Run the worker lifecycle, parsing, and accuracy-fallback checks with `npm --prefix frontend run test:ocr`. Browser checks in `frontend/tests/receipt-ocr.spec.js` cover immediate submission, manual edits, replacement receipts, resizing, fallback progress, and conflicting results. With the frontend running on port 5173, run `npm --prefix frontend run benchmark:ocr` to compare the previous worker-per-scan method with the optimized scanner using real Tesseract and a synthetic receipt. No receipt is uploaded by the benchmark.
 

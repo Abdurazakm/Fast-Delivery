@@ -255,6 +255,38 @@ test("scan copy is resized without changing the original receipt", async ({
   });
 });
 
+test("a camera photo is shrunk correctly without a full-size decode", async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { prepareReceiptImage } = await import("/src/utils/receiptScanner.js");
+    const canvas = document.createElement("canvas");
+    canvas.width = 4000;
+    canvas.height = 3000;
+    const context = canvas.getContext("2d");
+    context.fillStyle = "rgb(200, 0, 0)";
+    context.fillRect(0, 0, 2000, 3000);
+    context.fillStyle = "rgb(0, 0, 200)";
+    context.fillRect(2000, 0, 2000, 3000);
+    const photo = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
+
+    // Both unpack the whole photo into memory, which can crash low-end phones.
+    const decode = createImageBitmap;
+    const fullDecodes = [];
+    window.createImageBitmap = (...args) => { fullDecodes.push("bitmap"); return decode(...args); };
+    const imageDecode = Image.prototype.decode;
+    Image.prototype.decode = function () { fullDecodes.push("decode"); return imageDecode.call(this); };
+    const resized = await prepareReceiptImage(photo);
+
+    const bitmap = await decode(resized);
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    context.drawImage(bitmap, 0, 0);
+    const isColor = (x, channel) => context.getImageData(x, 600, 1, 1).data[channel] > 150;
+    const broken = await prepareReceiptImage(new Blob(["not an image"])).then(() => "accepted", () => "rejected");
+    return { size: [bitmap.width, bitmap.height], left: isColor(100, 0), right: isColor(1500, 2), fullDecodes, broken };
+  });
+  expect(result).toEqual({ size: [1600, 1200], left: true, right: true, fullDecodes: [], broken: "rejected" });
+});
+
 test("original-image retry remains editable and does not overwrite manual input", async ({
   page,
 }) => {
