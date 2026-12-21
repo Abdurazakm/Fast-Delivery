@@ -891,7 +891,9 @@ export default function TrackingInfoCard({
                     // Edit entries have a type instead of a status.
                     const statusTitle =
                       statusConfig[h.status]?.label ||
-                      String(h.status || h.type || "update").replace("_", " ");
+                      (h.type === "payment_extra" && Number(h.amount) > 0
+                        ? `Extra ${Number(h.amount).toFixed(2)} Birr on receipt`
+                        : String(h.status || h.type || "update").replace("_", " "));
                     const formattedTime = new Date(h.at).toLocaleTimeString(
                       [],
                       {

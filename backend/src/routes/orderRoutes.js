@@ -36,6 +36,9 @@ const { maskTrackingCode } = require("../utils/masking");
 const fs = require("fs");
 const path = require("path");
 const { parseReceiptText } = require("../utils/receiptParser");
+// A receipt may show up to 50 Birr more than is due: a tip, or a transfer fee
+// included in the amount shown. The order is still credited only its total.
+const MAX_RECEIPT_EXTRA_CENTS = 5000;
 const {
   uploadReceipt,
   getUploadedFileUrl,
@@ -815,6 +818,34 @@ router.put(
         updateData.amountPaid = 0;
       }
 
+      // Approving a receipt that showed more than the total credits the total
+      // and keeps the extra (a tip or a transfer fee) on the order's history.
+      const reportedCents = Math.round((Number(order.amountPaid) || 0) * 100);
+      const creditedCents = Math.round(Number(updateData.amountPaid ?? order.amountPaid ?? 0) * 100);
+      const totalCents = Math.round((Number(order.total) || 0) * 100);
+      if (
+        order.paymentStatus === "verifying" &&
+        paymentStatus === "paid" &&
+        creditedCents >= totalCents &&
+        reportedCents > creditedCents
+      ) {
+        const extra = (reportedCents - creditedCents) / 100;
+        const fmt = (cents) => (cents / 100).toFixed(2);
+        updateData.statusHistory = [
+          ...(Array.isArray(order.statusHistory) ? order.statusHistory : []),
+          {
+            type: "payment_extra",
+            at: new Date().toISOString(),
+            amount: extra,
+            receiptAmount: reportedCents / 100,
+            note:
+              reportedCents - creditedCents > MAX_RECEIPT_EXTRA_CENTS
+                ? `Receipt showed ${fmt(reportedCents)} ETB, ${extra.toFixed(2)} ETB more than the ${fmt(creditedCents)} ETB credited. Check whether a refund is due.`
+                : `Receipt showed ${fmt(reportedCents)} ETB, ${extra.toFixed(2)} ETB more than the ${fmt(creditedCents)} ETB credited (tip or transfer fee).`,
+          },
+        ];
+      }
+
       const updatedOrder = await prisma.order.update({
         where: { id: parseInt(id) },
         data: updateData,
@@ -995,14 +1026,15 @@ router.post(
           Math.abs(resolvedAmountPaid * 100 - receiptCents) >= 0.000001) {
         amountError = {
           code: "RECEIPT_AMOUNT_REQUIRED",
-          message: `Enter the amount shown on your receipt (up to 2 decimal places). It must match the ${amountLabel} of ${requiredAmount.toFixed(2)} Birr.`,
+          message: `Enter the amount shown on your receipt (up to 2 decimal places). It must cover the ${amountLabel} of ${requiredAmount.toFixed(2)} Birr.`,
         };
       } else if (!Number.isSafeInteger(requiredCents) || requiredCents <= 0) {
         amountError = { code: "NO_PAYMENT_DUE", message: "There is no outstanding balance for this order. Refresh the order before submitting a receipt." };
-      } else if (receiptCents !== requiredCents) {
+      } else if (receiptCents < requiredCents || receiptCents - requiredCents > MAX_RECEIPT_EXTRA_CENTS) {
+        const short = receiptCents < requiredCents;
         amountError = {
           code: "RECEIPT_AMOUNT_MISMATCH",
-          message: `Receipt amount ${resolvedAmountPaid.toFixed(2)} Birr does not match the ${amountLabel} of ${requiredAmount.toFixed(2)} Birr. It is ${(Math.abs(receiptCents - requiredCents) / 100).toFixed(2)} Birr ${receiptCents < requiredCents ? "short" : "over"}. Choose the correct receipt, or correct the reading only if it differs from your receipt. Contact support if you transferred the wrong amount.`,
+          message: `Receipt amount ${resolvedAmountPaid.toFixed(2)} Birr does not match the ${amountLabel} of ${requiredAmount.toFixed(2)} Birr. It is ${(Math.abs(receiptCents - requiredCents) / 100).toFixed(2)} Birr ${short ? "short" : "over, and a receipt can be at most 50.00 Birr over"}. Choose the correct receipt, or correct the reading only if it differs from your receipt. Contact support if you transferred the wrong amount.`,
         };
       }
       if (amountError) {
@@ -1015,18 +1047,13 @@ router.post(
         : order.paymentProofUrl;
 
       // Determine cumulative amount paid and preserve multi-receipt transaction refs
-      let newAmountPaid = resolvedAmountPaid || (order.amountPaid ?? 0);
-      if (resolvedAmountPaid > 0) {
-        if (order.paymentStatus === "partially_paid" && (order.amountPaid || 0) > 0) {
-          if (resolvedAmountPaid < order.total) {
-            newAmountPaid = Math.round((Number(order.amountPaid || 0) + resolvedAmountPaid) * 100) / 100;
-          } else {
-            newAmountPaid = resolvedAmountPaid;
-          }
-        } else {
-          newAmountPaid = resolvedAmountPaid;
-        }
+      // The receipt covers what is due, so a remaining-balance receipt adds to
+      // what was already paid. Any extra stays visible until staff approve.
+      let newAmountPaid = resolvedAmountPaid;
+      if (order.paymentStatus === "partially_paid" && (order.amountPaid || 0) > 0) {
+        newAmountPaid = Math.round((Number(order.amountPaid || 0) + resolvedAmountPaid) * 100) / 100;
       }
+      const extraCents = receiptCents - requiredCents;
 
       let updatedRef = normalizedRef || order.transactionRef;
       if (
@@ -1057,7 +1084,7 @@ router.post(
       emitAdminNotification({
         type: "payment-proof",
         title: "Payment Proof Submitted",
-        message: `${order.customerName} submitted payment receipt for (${maskedCode}) - ${resolvedAmountPaid ? resolvedAmountPaid + " ETB" : "Verifying"}.`,
+        message: `${order.customerName} submitted payment receipt for (${maskedCode}) - ${resolvedAmountPaid} ETB${extraCents > 0 ? `, ${(extraCents / 100).toFixed(2)} ETB more than due (tip or transfer fee)` : ""}.`,
         trackingCode: order.trackingCode,
         url: `/track/${order.trackingCode}`,
       });
@@ -1221,7 +1248,14 @@ router.put(
         order.paymentStatus === "partially_paid";
 
       if (order.paymentStatus === "verifying") {
-        if (computedTotal !== alreadyPaidAmount) {
+        // A receipt may be up to 50 Birr over (a tip or fee), so an edit needs
+        // a second look when the total changes or the receipt no longer fits it.
+        const receiptExtraCents = Math.round(alreadyPaidAmount * 100) - Math.round(computedTotal * 100);
+        if (
+          Math.round(computedTotal * 100) !== Math.round((Number(order.total) || 0) * 100) ||
+          receiptExtraCents < 0 ||
+          receiptExtraCents > MAX_RECEIPT_EXTRA_CENTS
+        ) {
           editNotice = {
             type: "receipt_review",
             alreadyPaidAmount,

@@ -92,6 +92,10 @@ On tracking, customers select a receipt and check its amount before using Submit
 
 Only staff approve payments. Editing an order whose receipt is still being checked keeps it in `verifying`, whatever the new total is; staff are told when the total no longer matches the receipt, and can then approve it, record a partial payment, or reject it. Edits settle automatically only against an amount staff already approved.
 
+A receipt may show up to 50 Birr more than is due: a tip, or a transfer fee included in the amount shown. Less than is due, or more than 50 Birr over, is refused by the payment form and the server. Staff see the extra when they review the receipt. Approving credits only the order total and records the extra in the order's history, and the dashboard shows it on the paid order as "+ N ETB extra on receipt".
+
+Screenshots of payment SMS are read too, for customers who pay with `*127#` (Telebirr) or `*889#` (CBE), and CBE Birr messages. The reader skips service charges, VAT and balances, and prefers the transferred or settled amount to a total that includes fees. It reads "Your transaction number is ...", the Telebirr receipt's "Invoice No.", and the link in the SMS. A CBE link's id is the 12-character reference followed by the account's last 8 digits, so only the reference is kept. These formats are covered by written examples in `frontend/unit/receiptSms.test.js`, not by real customer messages yet.
+
 Canceling from the tracking page keeps the order with status `canceled`, including its payment details, and alerts admins when money or an unchecked receipt is attached. Delivered, canceled and no-show orders cannot be canceled. Canceled orders are left out of the dashboard's kitchen quantities, sales and profit. The admin Delete button still removes an order permanently.
 
 The app signs people out only when the server refuses their login (401). After a weak signal or a server error it keeps the login and retries. Browser coverage for this, live staff orders, bulk status changes and price validation is in `frontend/tests/session-and-dashboard.spec.js`.

@@ -1483,6 +1483,23 @@ Normal - 110 Birr, Special - 135 Birr
                               </span>
                             )}
 
+                            {/* Extra on an approved receipt: a tip or a transfer fee */}
+                            {order.paymentStatus === "paid" && (() => {
+                              const extras = (Array.isArray(order.statusHistory) ? order.statusHistory : [])
+                                .filter((entry) => entry?.type === "payment_extra");
+                              const extraCents = extras.reduce((sum, entry) => sum + Math.round((Number(entry.amount) || 0) * 100), 0);
+                              const extra = extraCents % 100 ? (extraCents / 100).toFixed(2) : String(extraCents / 100);
+                              if (!(extraCents > 0)) return null;
+                              return (
+                                <span
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-black bg-emerald-100 text-emerald-950 border border-emerald-300"
+                                  title={extras.map((entry) => entry.note).filter(Boolean).join(" ")}
+                                >
+                                  + {extra} ETB extra on receipt
+                                </span>
+                              );
+                            })()}
+
                             {/* Overpayment / Refund pill if order was edited and customer paid more than total */}
                             {order.amountPaid > displayedTotal && order.paymentStatus === "paid" && (
                               <span
@@ -1699,14 +1716,35 @@ Normal - 110 Birr, Special - 135 Birr
                   const targetTotal = Number(proofModalOrder.total || 0);
                   const reportedAmt = Number(proofModalOrder.amountPaid || 0);
                   const diff = targetTotal - reportedAmt;
+                  const extraCents = Math.round(reportedAmt * 100) - Math.round(targetTotal * 100);
+                  const extra = (extraCents / 100).toFixed(2);
 
-                  if (reportedAmt >= targetTotal && targetTotal > 0) {
+                  if (extraCents === 0 && targetTotal > 0) {
                     return (
                       <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-300 text-xs text-emerald-900 font-semibold flex items-center gap-2">
                         <FaCheck className="text-emerald-600 shrink-0" />
                         <span>
                           Exact Match: Amount ({reportedAmt} Birr) covers total ({targetTotal} Birr).
                         </span>
+                      </div>
+                    );
+                  }
+
+                  if (extraCents > 0 && targetTotal > 0) {
+                    const withinLimit = extraCents <= 5000;
+                    return (
+                      <div className={`p-3 rounded-xl border text-xs font-semibold space-y-1 ${withinLimit ? "bg-emerald-50 border-emerald-300 text-emerald-900" : "bg-purple-50 border-purple-300 text-purple-950"}`}>
+                        <p className="font-bold">
+                          {withinLimit ? `Receipt is ${extra} Birr over the total` : `Receipt is ${extra} Birr over the total, more than the 50 Birr allowed`}
+                        </p>
+                        <p>
+                          Order Total: <strong>{targetTotal} Birr</strong> | Reported: <strong>{reportedAmt} Birr</strong>
+                        </p>
+                        <p>
+                          {withinLimit
+                            ? "Probably a tip, or a transfer fee included in the amount shown. Check the receipt. Approving credits the order total and notes the extra on the order."
+                            : "The order may have been edited after paying. Check the receipt and whether a refund is due. Approving credits the order total and notes the extra on the order."}
+                        </p>
                       </div>
                     );
                   }

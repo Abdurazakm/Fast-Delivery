@@ -1,7 +1,6 @@
 // Read reference labels before falling back to recognizable code shapes. Keep
 // characters exactly as OCR read them; never guess O/0, I/1 or missing digits.
 function extractTransactionReference(rawText) {
-  const source = rawText.replace(/\r\n?/g, "\n").replace(/\u00a0/g, " ");
   const candidates = new Map();
   const add = (value) => {
     if (!value || value.length < 6 || value.length > 40) return;
@@ -11,10 +10,24 @@ function extractTransactionReference(rawText) {
     if (mixed || numeric) candidates.set(value.toUpperCase(), value);
   };
 
+  // Payment SMS links carry the reference. A CBE link id is the reference
+  // (FT and 10 characters) followed by the last 8 digits of the account.
+  const source = rawText.replace(/\r\n?/g, "\n").replace(/\u00a0/g, " ")
+    .replace(/\bhttps?:\/\/\S*cbe\.com\.et\S*?[?&]id=(FT[A-Za-z0-9]{10})(?:[0-9]{8})?(?![A-Za-z0-9])\S*/gi, (link, reference) => {
+      add(reference);
+      return " ";
+    })
+    .replace(/\bhttps?:\/\/\S*ethiotelecom\.et\/receipt\/([A-Za-z0-9]{6,40})(?![A-Za-z0-9])\S*/gi, (link, reference) => {
+      add(reference);
+      return " ";
+    });
+
   const identifier = String.raw`(?:number|no\.?|id)`;
   const referenceLabel = String.raw`(?:reference|ref\.?)(?:\s*${identifier})?`;
+  // "Your transaction number is ..." appears in Telebirr SMS; the Telebirr
+  // receipt page labels the transaction number "Invoice No.".
   const labels = new RegExp(
-    String.raw`\b(?:transaction\s*(?:${referenceLabel}|${identifier}|#)|txn\s*(?:${referenceLabel}|${identifier}|#)|voucher\s*${identifier}|${referenceLabel})(?![A-Za-z])[\s.:#=\-]*`,
+    String.raw`\b(?:transaction\s*(?:${referenceLabel}|${identifier}|#)|txn\s*(?:${referenceLabel}|${identifier}|#)|voucher\s*${identifier}|invoice\s*${identifier}|${referenceLabel})(?:\s+is)?(?![A-Za-z])[\s.:#=\-]*`,
     "gi",
   );
   for (const label of source.matchAll(labels)) {
@@ -38,6 +51,45 @@ function extractTransactionReference(rawText) {
   // Multiple different references require review instead of picking the first.
   return candidates.size === 1 ? [...candidates.values()][0] : "";
 }
+
+// An amount is a number with ETB/Birr/Br beside it, or one straight after a
+// label such as "Amount:". Fees, VAT and balances are never the payment. A
+// transfer amount ("Settled Amount", "transferred", "debited with", "sent")
+// beats an unlabeled one, which beats a total that may include fees. Bank SMS
+// often end an amount with a full stop ("ETB290.00.").
+const AMOUNT_NUMBER = /(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{1,2})?(?=\s|$|[;)\]]|[.,](?:\s|$)|(?:ETB|Birr|Br)\b)/gi;
+const CURRENCY_BEFORE = /(?:^|[^A-Za-z])(?:ETB|Birr|Br)\.?\s*:?\s*$/i;
+const CURRENCY_AFTER = /^\s*\(?\s*(?:ETB|Birr|Br)\b/i;
+const AMOUNT_LABEL_BEFORE = /\b(?:amount|total|paid|transferred|debited(?:\s+with)?|sent|fees?|charges?|vat|balance|commission|tax)\s*(?:\(\s*(?:ETB|Birr|Br)\s*\))?\s*(?:(?:is|of)\s*)?[:=-]?\s*$/i;
+const AMOUNT_CONTEXT = /\b(?:(total(?:\s+paid)?(?:\s+amount)?(?:\s+debited)?)|(settled\s+amount|transferred(?:\s+amount)?|debited(?:\s+with)?|sent|paid(?:\s+amount)?|amount)|(service\s+(?:charge|fee)|fees?|charges?|vat|tax|commission)|(balance))\b/gi;
+
+function extractAmount(text) {
+  const found = { transfer: [], plain: [], total: [] };
+  let previousEnd = 0;
+  for (const match of text.matchAll(AMOUNT_NUMBER)) {
+    const start = match.index;
+    const end = start + match[0].length;
+    const currencyBefore = CURRENCY_BEFORE.test(text.slice(0, start));
+    if (!currencyBefore) {
+      // Digits inside a reference, date, time, phone or masked account.
+      const previous = text[start - 1] || "";
+      if (/[A-Za-z0-9.,:/*#_]/.test(previous)) continue;
+      if (previous === "-" && /[A-Za-z0-9]/.test(text[start - 2] || "")) continue;
+    }
+    const context = text.slice(Math.max(previousEnd, start - 50), start);
+    if (!currencyBefore && !CURRENCY_AFTER.test(text.slice(end, end + 16)) &&
+        !AMOUNT_LABEL_BEFORE.test(context)) continue;
+    previousEnd = end;
+    let kind = "plain";
+    for (const word of context.matchAll(AMOUNT_CONTEXT)) {
+      kind = word[1] ? "total" : word[2] ? "transfer" : word[3] ? "fee" : "balance";
+    }
+    const value = Number(match[0].replace(/,/g, ""));
+    if (found[kind] && Number.isFinite(value) && value > 0) found[kind].push(value);
+  }
+  return found.transfer[0] ?? found.plain[0] ?? found.total[0] ?? null;
+}
+
 
 /**
  * Ethiopian Mobile Banking & Telebirr Receipt Text Parser
@@ -71,19 +123,7 @@ function parseReceiptText(rawText = "") {
   const reference = extractTransactionReference(rawText);
 
   // 3. Extract Amount
-  let amount = null;
-  // Match "Amount: 500.00 ETB", "ETB 500.00", "Transferred Amount: 400"
-  const amountMatch = text.match(
-    /(?:transferred\s*amount|amount|total|paid\s*amount)[\s:]*(?:etb|br)?[\s:]*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{1,2})?)(?=\s|$|(?:ETB|BR)\b|[;)\]])/i
-  ) || text.match(/(?:etb|br)[\s:]*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{1,2})?)(?=\s|$|(?:ETB|BR)\b|[;)\]])/i);
-
-  if (amountMatch) {
-    const cleaned = amountMatch[1].replace(/,/g, "");
-    const parsedNum = parseFloat(cleaned);
-    if (!isNaN(parsedNum) && parsedNum > 0) {
-      amount = parsedNum;
-    }
-  }
+  const amount = extractAmount(text);
 
   // 4. Extract Date
   let date = null;

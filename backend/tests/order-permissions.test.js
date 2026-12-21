@@ -136,7 +136,7 @@ test('manual creation remains restricted to admins and employees', async () => {
   assert.equal(writes, 0);
 });
 
-for (const amountPaid of [undefined, '', ' ', 'NaN', 'Infinity', '-275', '0', '274.999', '250', '300']) {
+for (const amountPaid of [undefined, '', ' ', 'NaN', 'Infinity', '-275', '0', '274.999', '250', '325.01', '400']) {
   test(`payment proof rejects invalid/mismatched amount ${String(amountPaid)}`, async () => {
     order = { id: 1, trackingCode: 'FD-123456', total: 275, amountPaid: 0, paymentStatus: 'unpaid' };
     const response = await request('POST', '/track/FD-123456/payment-proof', null, { amountPaid });
@@ -169,6 +169,61 @@ test('partial payment accepts only the remaining balance and keeps the cumulativ
   assert.equal(correct.body.order.amountPaid, 275.3);
   assert.equal(correct.body.order.paymentStatus, 'verifying');
 });
+// A tip, or a transfer fee included in the amount shown, may put a receipt
+// up to 50 Birr over what is due. More than that, or less, is refused.
+for (const [amountPaid, extra] of [['285', '10.00'], ['325', '50.00']]) {
+  test(`receipt ${extra} Birr over the total is accepted for review`, async () => {
+    order = { id: 1, trackingCode: 'FD-123456', total: 275, amountPaid: 0, paymentStatus: 'unpaid' };
+    const response = await request('POST', '/track/FD-123456/payment-proof', null, { amountPaid });
+    assert.equal(response.status, 200);
+    assert.equal(response.body.order.paymentStatus, 'verifying');
+    assert.equal(response.body.order.amountPaid, Number(amountPaid));
+    assert.match(adminAlerts.at(-1).message, new RegExp(`${extra} ETB more than due`));
+  });
+}
+test('a receipt more than 50 Birr over says how much is allowed', async () => {
+  order = { id: 1, trackingCode: 'FD-123456', total: 275, amountPaid: 0, paymentStatus: 'unpaid' };
+  const response = await request('POST', '/track/FD-123456/payment-proof', null, { amountPaid: 325.01 });
+  assert.equal(response.status, 400);
+  assert.equal(response.body.code, 'RECEIPT_AMOUNT_MISMATCH');
+  assert.match(response.body.message, /50.01 Birr over, and a receipt can be at most 50.00 Birr over/);
+});
+test('a remaining-balance receipt with a tip adds to what was paid', async () => {
+  order = { id: 1, trackingCode: 'FD-123456', total: 290, amountPaid: 190, paymentStatus: 'partially_paid' };
+  const response = await request('POST', '/track/FD-123456/payment-proof', null, { amountPaid: 110 });
+  assert.equal(response.status, 200);
+  assert.equal(response.body.order.amountPaid, 300);
+});
+test('approving a receipt over the total credits the total and records the extra', async () => {
+  order = { id: 1, trackingCode: 'FD-123456', total: 290, amountPaid: 300, paymentStatus: 'verifying', statusHistory: [{ status: 'pending', at: 'x' }] };
+  const response = await request('PUT', '/1/payment-status', 'employ', { paymentStatus: 'paid', amountPaid: 290 });
+  assert.equal(response.status, 200);
+  assert.equal(response.body.order.amountPaid, 290);
+  const entry = response.body.order.statusHistory.at(-1);
+  assert.equal(entry.type, 'payment_extra');
+  assert.equal(entry.amount, 10);
+  assert.equal(entry.receiptAmount, 300);
+  assert.match(entry.note, /tip or transfer fee/);
+  assert.equal(response.body.order.statusHistory.length, 2);
+});
+test('approving from the status list also records the extra', async () => {
+  order = { id: 1, trackingCode: 'FD-123456', total: 290, amountPaid: 300, paymentStatus: 'verifying', statusHistory: [] };
+  const response = await request('PUT', '/1/payment-status', 'admin', { paymentStatus: 'paid' });
+  assert.equal(response.body.order.amountPaid, 290);
+  assert.equal(response.body.order.statusHistory.at(-1).amount, 10);
+});
+for (const [label, current] of [
+  ['an exact receipt', { amountPaid: 290, paymentStatus: 'verifying' }],
+  ['a cash order', { amountPaid: 0, paymentStatus: 'pending_cash' }],
+]) {
+  test(`approving ${label} adds no extra to the history`, async () => {
+    order = { id: 1, trackingCode: 'FD-123456', total: 290, statusHistory: [], ...current };
+    const response = await request('PUT', '/1/payment-status', 'admin', { paymentStatus: 'paid', amountPaid: 290 });
+    assert.equal(response.status, 200);
+    assert.equal(response.body.order.statusHistory.length, 0);
+  });
+}
+
 test('OCR fallback is validated and cannot override an explicitly invalid amount', async () => {
   order = { id: 1, trackingCode: 'FD-123456', total: 275, amountPaid: 0, paymentStatus: 'unpaid' };
   const ocrRawText = 'CBE\nAmount: 275.00 ETB';
@@ -256,6 +311,14 @@ for (const [change, body] of [
     assert.doesNotMatch(JSON.stringify(adminAlerts), /refund|Paid:/i);
   });
 }
+test('a receipt with a tip alerts staff only when an edit changes the total', async () => {
+  order = customerOrder({ amountPaid: 300 });
+  assert.equal((await request('PUT', '/track/FD-123456', null, { location: 'Block 2' })).status, 200);
+  assert.equal(adminAlerts.length, 0);
+  const cheaper = await request('PUT', '/track/FD-123456', null, { items: ertib(1) });
+  assert.equal(cheaper.body.order.paymentStatus, 'verifying');
+  assert.match(adminAlerts.at(-1).title, /Check Receipt/);
+});
 test('an unapproved amount left on a cash order is not counted as paid', async () => {
   order = customerOrder({ paymentMethod: 'cod', paymentStatus: 'pending_cash' });
   const response = await request('PUT', '/track/FD-123456', null, { location: 'Block 2' });

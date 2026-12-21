@@ -440,7 +440,7 @@ test("upload failure retains receipt and corrections for retry", async ({ page }
   await expect(page.locator("#order-next-step")).toContainText("Payment verification pending");
 });
 
-for (const [amount, difference] of [[250, '25.00 Birr short'], [300, '25.00 Birr over']]) {
+for (const [amount, difference] of [[250, '25.00 Birr short'], [325.01, '50.01 Birr over, and a receipt can be at most 50.00 Birr over']]) {
   test(`mismatched receipt ${amount} blocks submission and explains the difference`, async ({ page }) => {
     let uploads = 0;
     await page.route('**/payment-proof', route => { uploads++; return route.fulfill({ json: {} }); });
@@ -455,6 +455,24 @@ for (const [amount, difference] of [[250, '25.00 Birr short'], [300, '25.00 Birr
     await page.getByLabel('Amount Paid (Birr)').fill('275');
     await expect(page.getByRole('button', { name: 'Submit receipt', exact: true })).toBeEnabled();
     await expect(page.getByText(/does not match/)).toHaveCount(0);
+  });
+}
+
+// A tip, or a transfer fee included in the amount shown, may put a receipt up to 50 Birr over.
+for (const amount of [300, 325]) {
+  test(`a receipt ${amount - 275} Birr over the total can be submitted`, async ({ page }) => {
+    let payload = '';
+    await page.route('**/payment-proof', route => {
+      payload = route.request().postDataBuffer().toString();
+      return route.fulfill({ json: { order: { paymentStatus: 'verifying' } } });
+    });
+    await page.locator('input[type="file"]').setInputFiles(receipt);
+    await page.evaluate(amount => window.ocrRequests[0]({ success: true, amount }), amount);
+    await expect(page.getByText(`Receipt is ${(amount - 275).toFixed(2)} Birr more than the order total of 275.00 Birr. That's fine for a tip or a transfer fee; our team will check it.`)).toBeVisible();
+    await expect(page.getByText(/does not match/)).toHaveCount(0);
+    await page.getByRole('button', { name: 'Submit receipt', exact: true }).click();
+    await expect(page.locator('#order-next-step')).toContainText('Payment verification pending');
+    expect(payload).toContain(`name="amountPaid"\r\n\r\n${amount}\r\n`);
   });
 }
 

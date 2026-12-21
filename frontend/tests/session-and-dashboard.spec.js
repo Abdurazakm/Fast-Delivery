@@ -136,6 +136,22 @@ test('changing all orders asks first and leaves finished orders alone', async ({
   ]);
 });
 
+test('staff see a receipt over the total as a tip or fee, and the extra stays on the paid order', async ({ page }) => {
+  await setup(page, { role: 'employ', orders: [
+    order(1, 'pending', { paymentStatus: 'verifying', amountPaid: 300, transactionRef: 'FT26356ABCDE' }),
+    order(2, 'pending', { paymentStatus: 'paid', amountPaid: 290, statusHistory: [{
+      type: 'payment_extra', amount: 10, receiptAmount: 300, at: new Date().toISOString(),
+      note: 'Receipt showed 300.00 ETB, 10.00 ETB more than the 290.00 ETB credited (tip or transfer fee).',
+    }] }),
+  ] });
+  await page.goto('/admin');
+  await expect(page.getByText('+ 10 ETB extra on receipt').filter({ visible: true })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Inspect Proof' }).filter({ visible: true }).click();
+  await expect(page.getByText('Receipt is 10.00 Birr over the total', { exact: true })).toBeVisible();
+  await expect(page.getByText(/Probably a tip, or a transfer fee/)).toBeVisible();
+  await expect(page.getByText(/Exact Match/)).toHaveCount(0);
+});
+
 test('an emptied price box is not saved as 0', async ({ page }) => {
   const state = await setup(page, { role: 'admin' });
   await page.goto('/availability');

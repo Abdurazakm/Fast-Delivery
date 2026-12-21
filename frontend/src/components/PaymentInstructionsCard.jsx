@@ -17,6 +17,10 @@ import API, { BACKEND_URL } from "../api";
 import "../receipt.css";
 import { scanReceiptImage, warmReceiptScanner } from "../utils/receiptOcr";
 
+// A receipt may show up to 50 Birr more than is due (a tip, or a transfer fee
+// included in the amount shown). The server applies the same limit.
+const MAX_RECEIPT_EXTRA_CENTS = 5000;
+
 const PAYMENT_METHODS = [
   {
     key: "cbe",
@@ -238,7 +242,7 @@ export default function PaymentInstructionsCard({
       return;
     }
 
-    if (!amountMatches) {
+    if (!amountAccepted) {
       setErrorMessage(amountValidationMessage);
       return;
     }
@@ -368,13 +372,15 @@ export default function PaymentInstructionsCard({
     Number.isFinite(numericAmountInput) && numericAmountInput > 0 &&
     Number.isSafeInteger(receiptCents) &&
     Math.abs(numericAmountInput * 100 - receiptCents) < 0.000001;
-  const amountMatches = hasValidAmount && requiredCents > 0 && receiptCents === requiredCents;
+  const extraCents = receiptCents - requiredCents;
+  const amountAccepted = hasValidAmount && requiredCents > 0 &&
+    extraCents >= 0 && extraCents <= MAX_RECEIPT_EXTRA_CENTS;
   const amountLabel = paymentStatus === "partially_paid" ? "remaining balance" : "order total";
   const amountValidationMessage = !hasValidAmount
-    ? `Enter the amount shown on your receipt (up to 2 decimal places). It must match the ${amountLabel} of ${targetRequiredAmount.toFixed(2)} Birr.`
+    ? `Enter the amount shown on your receipt (up to 2 decimal places). It must cover the ${amountLabel} of ${targetRequiredAmount.toFixed(2)} Birr.`
     : requiredCents <= 0
       ? "There is no outstanding balance for this order. Refresh the order before submitting a receipt."
-      : `Receipt amount ${numericAmountInput.toFixed(2)} Birr does not match the ${amountLabel} of ${targetRequiredAmount.toFixed(2)} Birr. It is ${(Math.abs(receiptCents - requiredCents) / 100).toFixed(2)} Birr ${receiptCents < requiredCents ? "short" : "over"}. Choose the correct receipt, or correct the reading only if it differs from your receipt. Contact support if you transferred the wrong amount.`;
+      : `Receipt amount ${numericAmountInput.toFixed(2)} Birr does not match the ${amountLabel} of ${targetRequiredAmount.toFixed(2)} Birr. It is ${(Math.abs(extraCents) / 100).toFixed(2)} Birr ${extraCents < 0 ? "short" : "over, and a receipt can be at most 50.00 Birr over"}. Choose the correct receipt, or correct the reading only if it differs from your receipt. Contact support if you transferred the wrong amount.`;
   const amountFeedbackId = `${receiptInputId}-amount-feedback`;
 
   return (
@@ -427,7 +433,7 @@ export default function PaymentInstructionsCard({
                 ? "Receipt received. Our team will verify it while you follow your order. No need to upload it again."
                 : paymentStatus === "partially_paid"
                   ? `Order updated: You already paid ${order?.amountPaid} Birr. Remaining balance due: ${remainingDue.toFixed(2)} Birr. Please fulfill your payment by transferring the remaining balance and uploading your screenshot below.`
-                  : "Please transfer the total amount and upload your screenshot below."}
+                  : "Please transfer the total amount and upload a screenshot of the receipt or payment SMS below."}
         </p>
       </div>
 
@@ -694,7 +700,7 @@ export default function PaymentInstructionsCard({
               )}
             </div>
 
-            <p className="text-sm text-gray-600">Choose your receipt and check the amount. It must match the {amountLabel} of {targetRequiredAmount.toFixed(2)} Birr before you can submit. Our team still verifies the original receipt.</p>
+            <p className="text-sm text-gray-600">Choose a screenshot of your receipt or payment SMS and check the amount. It must cover the {amountLabel} of {targetRequiredAmount.toFixed(2)} Birr; up to 50 Birr more is fine for a tip or a transfer fee. Our team still verifies the original receipt.</p>
             <form onSubmit={handleSubmitProof} className="receipt-upload-form flex flex-col gap-3">
               <input
                 id={receiptInputId}
@@ -723,7 +729,7 @@ export default function PaymentInstructionsCard({
                     Tap to Choose Screenshot
                   </span>
                   <span className="text-[11px] text-gray-600 font-medium mt-0.5">
-                    Telebirr, CBE, or CBEBirr receipt (JPG, PNG)
+                    Receipt or payment SMS from Telebirr, CBE or CBE Birr (JPG, PNG)
                   </span>
                 </label>
               ) : (
@@ -842,7 +848,7 @@ export default function PaymentInstructionsCard({
                           }}
                           disabled={isUploading}
                           aria-label="Amount Paid (Birr)"
-                          aria-invalid={amountInput !== "" && !amountMatches}
+                          aria-invalid={amountInput !== "" && !amountAccepted}
                           aria-describedby={amountFeedbackId}
                           placeholder="Amount shown on receipt"
                           className="w-full px-3 py-2 text-xs font-black border-2 border-gray-200 rounded-xl focus:border-amber-500 focus:outline-none"
@@ -859,20 +865,22 @@ export default function PaymentInstructionsCard({
                       </div>
                     )}
 
-                    {!amountMatches && (
+                    {!amountAccepted && (
                       <div id={amountFeedbackId} role="status" aria-live="polite" className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 flex items-start gap-2 text-xs text-rose-900 font-semibold">
                         <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                         <span>{amountValidationMessage}</span>
                       </div>
                     )}
 
-                    {amountMatches && (
-                        <div id={amountFeedbackId} className="p-2 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center gap-2 text-xs text-emerald-800 font-bold">
+                    {amountAccepted && (
+                        <div id={amountFeedbackId} role="status" aria-live="polite" className="p-2 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center gap-2 text-xs text-emerald-800 font-bold">
                           <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                           <span>
-                            {paymentStatus === "partially_paid"
-                              ? `Amount fulfills remaining balance (${numericAmountInput} Birr).`
-                              : `Amount matches order total (${numericAmountInput} Birr).`}
+                            {extraCents > 0
+                              ? `Receipt is ${(extraCents / 100).toFixed(2)} Birr more than the ${amountLabel} of ${targetRequiredAmount.toFixed(2)} Birr. That's fine for a tip or a transfer fee; our team will check it.`
+                              : paymentStatus === "partially_paid"
+                                ? `Amount fulfills remaining balance (${numericAmountInput} Birr).`
+                                : `Amount matches order total (${numericAmountInput} Birr).`}
                           </span>
                         </div>
                       )}
@@ -891,8 +899,8 @@ export default function PaymentInstructionsCard({
                 <div className="receipt-submit-actions">
                   <button
                     type="submit"
-                    disabled={isUploading || !amountMatches}
-                    aria-describedby={selectedFile && !amountMatches ? amountFeedbackId : undefined}
+                    disabled={isUploading || !amountAccepted}
+                    aria-describedby={selectedFile && !amountAccepted ? amountFeedbackId : undefined}
                     className="w-full min-h-12 py-3 px-4 rounded-xl bg-amber-700 hover:bg-amber-800 active:bg-amber-900 text-white font-bold text-sm shadow-sm transition flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {isUploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <UploadCloud className="w-4 h-4" />}
