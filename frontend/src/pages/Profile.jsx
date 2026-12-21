@@ -29,6 +29,7 @@ import {
 import API from "../api";
 import Toast from "./Toast";
 import PageLoader from "../components/PageLoader";
+import ConnectionProblem from "../components/ConnectionProblem";
 import TrackingInfoCard from "./TrackingInfoCard";
 import NotificationBell from "../components/NotificationBell";
 import Navbar from "../components/Navbar";
@@ -50,6 +51,8 @@ const FOOD_EMOJIS = {
 export default function Profile({ user: propUser, setUser: propSetUser }) {
   const [user, setUser] = useState(propUser || null);
   const [loading, setLoading] = useState(!propUser);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [activeTab, setActiveTab] = useState("history"); // "history" | "address" | "security" | "stats"
   const [orderFilter, setOrderFilter] = useState("all"); // "all" | "active" | "delivered"
   const [orders, setOrders] = useState([]);
@@ -83,25 +86,38 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
     }
 
     const fetchUserData = async () => {
+      let account;
       try {
         const resUser = await API.get("/auth/me", {
           headers: { Authorization: `Bearer ${token}` },
         });
-        setUser(resUser.data);
-        setNameInput(resUser.data.name || "");
-        setBlockInput(resUser.data.block || "");
+        account = resUser.data;
         if (typeof propSetUser === "function") {
-          propSetUser(resUser.data);
+          propSetUser(account);
         }
       } catch (err) {
         console.error("Auth me error:", err);
-        localStorage.removeItem("token");
-        if (typeof propSetUser === "function") propSetUser(null);
-        navigate("/login", { replace: true });
-        return;
+        // Only a refused login signs the person out. A weak signal or a server
+        // problem says nothing about their login.
+        if (err.response?.status === 401) {
+          localStorage.removeItem("token");
+          if (typeof propSetUser === "function") propSetUser(null);
+          navigate("/login", { replace: true });
+          return;
+        }
+        account = propUser;
       } finally {
         setLoading(false);
       }
+
+      if (!account) {
+        setLoadFailed(true);
+        return;
+      }
+      setLoadFailed(false);
+      setUser(account);
+      setNameInput(account.name || "");
+      setBlockInput(account.block || "");
 
       // Fetch user stats
       try {
@@ -140,7 +156,20 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
     getPushNotificationStatus().then((status) => {
       setPushStatus(status.permission);
     });
-  }, [token, navigate, propSetUser]);
+    // propUser is only a fallback here; depending on it would reload in a loop.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, navigate, propSetUser, loadAttempt]);
+
+  const retryLoad = () => {
+    setLoadFailed(false);
+    setLoading(true);
+    setLoadAttempt((attempt) => attempt + 1);
+  };
+
+  // The app keeps retrying in the background; load the page once it gets through.
+  useEffect(() => {
+    if (loadFailed && propUser) retryLoad();
+  }, [loadFailed, propUser]);
 
   const handleLogout = () => {
     localStorage.removeItem("token");
@@ -299,7 +328,7 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
   // Filter orders
   const filteredOrders = orders.filter((o) => {
     if (orderFilter === "active") {
-      return !["delivered", "cancelled"].includes(o.status);
+      return !["delivered", "canceled"].includes(o.status);
     }
     if (orderFilter === "delivered") {
       return o.status === "delivered";
@@ -315,6 +344,8 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
       />
     );
   }
+
+  if (loadFailed) return <ConnectionProblem onRetry={retryLoad} />;
 
   return (
     <div className="min-h-screen bg-gray-50/70 text-gray-900 flex flex-col justify-between selection:bg-amber-100 selection:text-amber-900">
@@ -635,7 +666,7 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
                       : "bg-white text-gray-700 border border-gray-200"
                   }`}
                 >
-                  Active ({orders.filter((o) => !["delivered", "cancelled"].includes(o.status)).length})
+                  Active ({orders.filter((o) => !["delivered", "canceled"].includes(o.status)).length})
                 </button>
                 <button
                   onClick={() => setOrderFilter("delivered")}
@@ -699,7 +730,7 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
                   }
 
                   const isDelivered = ord.status === "delivered";
-                  const isCancelled = ord.status === "cancelled";
+                  const isCancelled = ord.status === "canceled";
                   const isActive = !isDelivered && !isCancelled;
 
                   return (

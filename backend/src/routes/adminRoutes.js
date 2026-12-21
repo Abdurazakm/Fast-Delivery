@@ -7,7 +7,11 @@ const {
   adminMiddleware,
 } = require("../middlewares/authMiddleware");
 const { normalizePhone, isValidPhone } = require("../utils/phone");
-const { normalizePricing, getActivePricing } = require("../config/pricing");
+const {
+  DEFAULT_PRICING,
+  normalizePricing,
+  getActivePricing,
+} = require("../config/pricing");
 const { emitPricingUpdated } = require("../socket");
 
 // Roles an admin may hand out here. Admins have their own route below.
@@ -159,8 +163,27 @@ router.get("/pricing", authMiddleware, adminMiddleware, async (req, res) => {
   }
 });
 
+// Number("") and Number(null) are 0, so a blank price would be saved as free.
+function isValidPrice(value) {
+  if (typeof value === "string") {
+    return value.trim() !== "" && Number(value) >= 0 && Number.isFinite(Number(value));
+  }
+  return Number.isFinite(value) && value >= 0;
+}
+
 router.put("/pricing", authMiddleware, adminMiddleware, async (req, res) => {
   try {
+    const submitted = req.body || {};
+    const invalidField = Object.keys(DEFAULT_PRICING).find(
+      (key) => key in submitted && !isValidPrice(submitted[key]),
+    );
+    if (invalidField) {
+      return res.status(400).json({
+        message: "Every price and cost needs a number that is 0 or more.",
+        field: invalidField,
+      });
+    }
+
     const existing = await prisma.pricing.findFirst({
       orderBy: { id: "asc" },
     });

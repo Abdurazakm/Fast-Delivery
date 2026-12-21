@@ -9,6 +9,8 @@ process.env.JWT_SECRET = 'order-permissions-local-test-only';
 let cutoffTime;
 let order;
 let writes;
+let deletes;
+let adminAlerts;
 let removedUploads;
 let dbUser;
 const availability = () => ({
@@ -37,7 +39,7 @@ stub('../src/config/prisma', {
     count: async () => 0,
     create: async ({ data }) => { writes++; return { id: 1, status: 'pending', ...data }; },
     update: async ({ data }) => { writes++; return { ...order, ...data }; },
-    delete: async () => { writes++; return order; },
+    delete: async () => { writes++; deletes++; return order; },
   },
 });
 stub('../src/services/smsService', { sendSMS: async () => ({ status: 'mocked' }) });
@@ -47,7 +49,7 @@ stub('../src/services/pushNotificationService', {
 stub('../src/socket', Object.fromEntries([
   'emitOrderUpdated', 'emitOrderDeleted', 'emitGlobalNotification',
   'emitAdminNotification', 'emitTargetedOrderNotification', 'getSocket',
-].map(name => [name, () => {}])));
+].map(name => [name, name === 'emitAdminNotification' ? alert => adminAlerts.push(alert) : () => {}])));
 stub('../src/utils/cloudinary', {
   uploadReceipt: { single: () => (req, res, next) => { req.file = { filename: 'mock-receipt.png' }; next(); } },
   getUploadedFileUrl: () => '/mock-receipt.png', deleteUploadedFile: async () => { removedUploads++; },
@@ -66,7 +68,9 @@ before(async () => {
   baseUrl = `http://127.0.0.1:${server.address().port}/orders`;
 });
 after(() => new Promise(resolve => server.close(resolve)));
-beforeEach(() => { cutoffTime = '23:59'; order = null; writes = 0; removedUploads = 0; });
+beforeEach(() => {
+  cutoffTime = '23:59'; order = null; writes = 0; deletes = 0; adminAlerts = []; removedUploads = 0;
+});
 // The database role matches the token's unless a test passes its own account.
 async function request(method, path, role, body, account = { id: 17, name: 'Test', role }) {
   dbUser = account;
@@ -228,4 +232,74 @@ test('order creation takes the requester role from the database', async () => {
 test('an invalid token is still refused', async () => {
   const response = await fetch(baseUrl + staffLists[0], { headers: { Authorization: 'Bearer not-a-token' } });
   assert.equal(response.status, 403);
+});
+
+// Only staff may approve a payment; amountPaid is just a claim until they do.
+const ertib = quantity => [{ foodType: 'ertib', ertibType: 'normal', quantity }];
+const customerOrder = extra => ({
+  id: 1, trackingCode: 'FD-123456', customerName: 'Test', phone: '+251911234567', location: 'Block 1',
+  items: ertib(2), total: 290, amountPaid: 290, status: 'pending', paymentStatus: 'verifying',
+  paymentMethod: 'online', statusHistory: [], ...extra,
+});
+for (const [change, body] of [
+  ['the room', { location: 'Block 2' }], ['to a cheaper order', { items: ertib(1) }],
+  ['to a dearer order', { items: ertib(3) }], ['to cash', { paymentMethod: 'cod' }],
+]) {
+  test(`editing ${change} never approves a receipt that is still being checked`, async () => {
+    order = customerOrder();
+    const response = await request('PUT', '/track/FD-123456', null, body);
+    assert.equal(response.status, 200);
+    assert.equal(response.body.order.paymentStatus, 'verifying');
+    assert.equal(response.body.order.amountPaid, 290);
+    // Staff hear about a changed total, but never as a refund for unchecked money.
+    assert.equal(adminAlerts.length, body.items ? 1 : 0);
+    assert.doesNotMatch(JSON.stringify(adminAlerts), /refund|Paid:/i);
+  });
+}
+test('an unapproved amount left on a cash order is not counted as paid', async () => {
+  order = customerOrder({ paymentMethod: 'cod', paymentStatus: 'pending_cash' });
+  const response = await request('PUT', '/track/FD-123456', null, { location: 'Block 2' });
+  assert.equal(response.body.order.paymentStatus, 'pending_cash');
+});
+test('edits after staff approval still settle against the approved amount', async () => {
+  for (const [paymentStatus, amountPaid, quantity, expected] of [
+    ['paid', 290, 2, 'paid'], ['paid', 290, 3, 'partially_paid'], ['paid', 290, 1, 'paid'],
+    ['partially_paid', 145, 1, 'paid'], ['partially_paid', 145, 2, 'partially_paid'],
+  ]) {
+    order = customerOrder({ paymentStatus, amountPaid });
+    const response = await request('PUT', '/track/FD-123456', null, { items: ertib(quantity) });
+    assert.equal(response.body.order.paymentStatus, expected, `${paymentStatus} ${amountPaid} x${quantity}`);
+  }
+});
+
+test('a canceled order is kept with its payment details, and staff are told about the money', async () => {
+  for (const [paymentStatus, title] of [
+    ['paid', /Refund Due/], ['partially_paid', /Refund Due/], ['verifying', /Check Receipt/], ['unpaid', null],
+  ]) {
+    adminAlerts = [];
+    order = customerOrder({ paymentStatus, status: 'in_progress', transactionRef: 'TX1' });
+    const response = await request('DELETE', '/track/FD-123456', null);
+    assert.equal(response.status, 200);
+    assert.equal(response.body.order.status, 'canceled');
+    assert.equal(response.body.order.paymentStatus, paymentStatus);
+    assert.equal(response.body.order.transactionRef, 'TX1');
+    assert.equal(response.body.order.statusHistory.at(-1).by, 'customer');
+    assert.equal(adminAlerts.length, title ? 1 : 0);
+    if (title) assert.match(adminAlerts[0].title, title);
+  }
+  assert.equal(deletes, 0);
+});
+test('a finished order cannot be canceled', async () => {
+  for (const status of ['delivered', 'canceled', 'no_show']) {
+    order = customerOrder({ status });
+    assert.equal((await request('DELETE', '/track/FD-123456', null)).status, 409, status);
+  }
+  assert.equal(writes, 0);
+});
+test('a canceled order takes no more edits or receipts from the customer', async () => {
+  order = customerOrder({ status: 'canceled', paymentStatus: 'unpaid', amountPaid: 0 });
+  assert.equal((await request('PUT', '/track/FD-123456', null, { location: 'Block 2' })).status, 409);
+  assert.equal((await request('POST', '/track/FD-123456/payment-proof', null, { amountPaid: 290 })).status, 409);
+  assert.equal(removedUploads, 1);
+  assert.equal(writes, 0);
 });

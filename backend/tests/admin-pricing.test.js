@@ -60,3 +60,17 @@ test("admin persists Wrap independently and later Ertib edits preserve it", asyn
   data = await response.json();
   for (const [key, value] of Object.entries(wrap)) assert.equal(data[key], value);
 });
+
+test("a blank or invalid price is refused and nothing is saved", async () => {
+  const headers = { "Content-Type": "application/json",
+    Authorization: `Bearer ${jwt.sign({ id: 1, role: "admin" }, process.env.JWT_SECRET)}` };
+  const save = async (body) => (await fetch(url, { method: "PUT", headers, body: JSON.stringify(body) })).status;
+  const before = { ...stored };
+  for (const value of ["", "  ", null, "abc", -5, true]) {
+    assert.equal(await save({ sambusaPrice: 35, ertibNormalPrice: value }), 400, JSON.stringify(value));
+  }
+  assert.deepEqual(stored, before);
+  assert.equal(await save({ extraKetchupPrice: 0, sambusaPrice: "35" }), 200); // A free extra is allowed.
+  assert.equal(stored.extraKetchupPrice, 0);
+  assert.equal(stored.sambusaPrice, 35);
+});

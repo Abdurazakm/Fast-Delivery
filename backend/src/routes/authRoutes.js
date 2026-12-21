@@ -136,7 +136,15 @@ router.get("/me", async (req, res) => {
     }
 
     const token = authHeader.split(" ")[1]; // Bearer <token>
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+
+    // The app signs people out on 401, so send it only when the login itself
+    // is no longer good, never for a server or database problem.
+    let decoded;
+    try {
+      decoded = jwt.verify(token, process.env.JWT_SECRET);
+    } catch {
+      return res.status(401).json({ message: "Invalid or expired token" });
+    }
 
     const user = await prisma.user.findUnique({
       where: { id: decoded.id },
@@ -151,13 +159,13 @@ router.get("/me", async (req, res) => {
     });
 
     if (!user) {
-      return res.status(404).json({ message: "User not found" });
+      return res.status(401).json({ message: "Account no longer exists" });
     }
 
     res.json(user);
   } catch (err) {
     console.error("❌ Error fetching user:", err);
-    res.status(401).json({ message: "Invalid or expired token" });
+    res.status(500).json({ message: "Server error" });
   }
 });
 
@@ -267,11 +275,11 @@ router.get("/stats", authMiddleware, async (req, res) => {
     const totalOrders = orders.length;
     const completedOrders = orders.filter((o) => o.status === "delivered").length;
     const activeOrders = orders.filter(
-      (o) => !["delivered", "cancelled"].includes(o.status)
+      (o) => !["delivered", "canceled"].includes(o.status)
     ).length;
 
     const totalSpent = orders
-      .filter((o) => o.status !== "cancelled")
+      .filter((o) => o.status !== "canceled")
       .reduce((sum, o) => sum + (Number(o.total) || 0), 0);
 
     const foodCounts = {};

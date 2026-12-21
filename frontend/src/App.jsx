@@ -29,6 +29,7 @@ import {
 import InstallPwaBanner from "./components/InstallPwaBanner";
 import MobileBottomNav from "./components/MobileBottomNav";
 import PageLoader from "./components/PageLoader";
+import ConnectionProblem from "./components/ConnectionProblem";
 
 
 /* ------------------ Modal ------------------ */
@@ -168,7 +169,9 @@ function ProtectedRoute({ children, user, loadingUser, availability, serverOffse
   return children;
 }
 /* ---------------- Staff Protected Route ---------------- */
-function AdminOrEmployRoute({ children, user, loadingUser }) {
+const STAFF_ROLES = ["admin", "employ", "employee", "supleyer"];
+
+function AdminOrEmployRoute({ children, user, loadingUser, userLoadFailed, onRetryUser }) {
   const navigate = useNavigate();
   const role = (user?.role || "").toLowerCase();
   const isStaff =
@@ -182,6 +185,7 @@ function AdminOrEmployRoute({ children, user, loadingUser }) {
       />
     );
   }
+  if (!user && userLoadFailed) return <ConnectionProblem onRetry={onRetryUser} />;
   if (!user || (role !== "admin" && !isStaff)) {
     return (
       <Modal
@@ -195,7 +199,7 @@ function AdminOrEmployRoute({ children, user, loadingUser }) {
   return children;
 }
 
-function AdminRoute({ children, user, loadingUser }) {
+function AdminRoute({ children, user, loadingUser, userLoadFailed, onRetryUser }) {
   const navigate = useNavigate();
   const role = (user?.role || "").toLowerCase();
 
@@ -207,6 +211,7 @@ function AdminRoute({ children, user, loadingUser }) {
       />
     );
   }
+  if (!user && userLoadFailed) return <ConnectionProblem onRetry={onRetryUser} />;
   if (!user || role !== "admin") {
     return (
       <Modal
@@ -224,6 +229,8 @@ function AdminRoute({ children, user, loadingUser }) {
 function App() {
   const [user, setUser] = useState(null);
   const [loadingUser, setLoadingUser] = useState(true);
+  const [userLoadFailed, setUserLoadFailed] = useState(false);
+  const [userLoadAttempt, setUserLoadAttempt] = useState(0);
   const [availability, setAvailability] = useState(null);
   const [serverOffsetMs, setServerOffsetMs] = useState(0); // difference between server and client time
   const [notificationToast, setNotificationToast] = useState(null);
@@ -231,33 +238,71 @@ function App() {
   const handleLoginSuccess = (authenticatedUser) => {
     setUser(authenticatedUser);
     setLoadingUser(false);
+    setUserLoadFailed(false);
   };
 
-  // Fetch current user
+  const retryLoadUser = () => {
+    setLoadingUser(true);
+    setUserLoadAttempt((attempt) => attempt + 1);
+  };
+
+  // Fetch current user. Only a refused login (401) signs the person out: after
+  // a weak signal or a server problem we keep the login and try again.
   useEffect(() => {
-    const token = localStorage.getItem("token");
-    if (!token) {
-      setLoadingUser(false);
-      return;
-    }
+    let stopped = false;
+    let running = false;
+    let retryTimer;
+    let retryDelay = 3000;
 
     const fetchUser = async () => {
+      clearTimeout(retryTimer);
+      const token = localStorage.getItem("token");
+      if (!token) {
+        setUserLoadFailed(false);
+        setLoadingUser(false);
+        return;
+      }
+
+      running = true;
       try {
         const res = await API.get("/auth/me", {
           headers: { Authorization: `Bearer ${token}` },
         });
+        // Ignore the answer if they signed out or switched account meanwhile.
+        if (stopped || localStorage.getItem("token") !== token) return;
         setUser(res.data);
+        setUserLoadFailed(false);
       } catch (err) {
+        if (stopped || localStorage.getItem("token") !== token) return;
         console.error(err);
-        localStorage.removeItem("token");
-        setUser(null);
+        if (err.response?.status === 401) {
+          localStorage.removeItem("token");
+          setUser(null);
+          setUserLoadFailed(false);
+        } else {
+          setUserLoadFailed(true);
+          retryTimer = setTimeout(fetchUser, retryDelay);
+          retryDelay = Math.min(retryDelay * 2, 30000);
+        }
       } finally {
-        setLoadingUser(false);
+        running = false;
+        if (!stopped) setLoadingUser(false);
       }
     };
 
+    // Don't wait for the timer when the phone says it is back online.
+    const handleOnline = () => {
+      if (retryTimer && !running) fetchUser();
+    };
+
     fetchUser();
-  }, []);
+    window.addEventListener("online", handleOnline);
+    return () => {
+      stopped = true;
+      clearTimeout(retryTimer);
+      window.removeEventListener("online", handleOnline);
+    };
+  }, [userLoadAttempt]);
 
   // Fetch availability and server time
   useEffect(() => {
@@ -455,7 +500,8 @@ function App() {
     const socket = getSocket();
 
     const syncRooms = () => {
-      if (user?.role === "admin") {
+      // The dashboard's live orders come through this room, for all staff.
+      if (STAFF_ROLES.includes(String(user?.role || "").toLowerCase())) {
         socket.emit("join-admin");
       } else {
         socket.emit("leave-admin");
@@ -724,7 +770,12 @@ function App() {
         <Route
           path="/admin"
           element={
-            <AdminOrEmployRoute user={user} loadingUser={loadingUser}>
+            <AdminOrEmployRoute
+              user={user}
+              loadingUser={loadingUser}
+              userLoadFailed={userLoadFailed}
+              onRetryUser={retryLoadUser}
+            >
               <AdminDashboard user={user} />
             </AdminOrEmployRoute>
           }
@@ -732,7 +783,12 @@ function App() {
         <Route
           path="/availability"
           element={
-            <AdminRoute user={user} loadingUser={loadingUser}>
+            <AdminRoute
+              user={user}
+              loadingUser={loadingUser}
+              userLoadFailed={userLoadFailed}
+              onRetryUser={retryLoadUser}
+            >
               <AdminAvailability user={user} />
             </AdminRoute>
           }

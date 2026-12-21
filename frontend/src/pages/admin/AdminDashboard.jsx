@@ -22,6 +22,8 @@ import { FiDownload } from "react-icons/fi";
 import API, { BACKEND_URL } from "../../api";
 import { getSocket } from "../../socket";
 
+const FINISHED_STATUSES = ["delivered", "canceled", "no_show"];
+
 export default function AdminDashboard({ user }) {
   const [orders, setOrders] = useState([]);
   const navigate = useNavigate();
@@ -43,6 +45,7 @@ export default function AdminDashboard({ user }) {
   const [smsDay, setSmsDay] = useState(""); // Mon, Tue, etc.
   const [smsSending, setSmsSending] = useState(false);
   const [toast, setToast] = useState(null);
+  const [bulkStatus, setBulkStatus] = useState(null); // change waiting for confirmation
   const [proofModalOrder, setProofModalOrder] = useState(null);
   const [partialAmountInput, setPartialAmountInput] = useState("");
 
@@ -61,9 +64,10 @@ export default function AdminDashboard({ user }) {
 
   const token = localStorage.getItem("token");
 
-  const fetchOrders = async (date) => {
+  // background: refresh in place, without hiding the list someone is using.
+  const fetchOrders = async (date, { background = false } = {}) => {
     try {
-      setLoading(true);
+      if (!background) setLoading(true);
       setMessage("");
       const token = localStorage.getItem("token");
 
@@ -184,7 +188,7 @@ export default function AdminDashboard({ user }) {
     } catch (err) {
       console.error("Error fetching orders:", err);
       setMessage("❌ Failed to fetch orders");
-      setOrders([]);
+      if (!background) setOrders([]);
     } finally {
       setLoading(false);
     }
@@ -228,23 +232,30 @@ export default function AdminDashboard({ user }) {
   useEffect(() => {
     const socket = getSocket();
 
+    // A bulk change sends one event per order; answer the burst with one refresh.
+    let refreshTimer;
     const handleOrderChanged = () => {
-      fetchOrders(selectedDate);
+      clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(
+        () => fetchOrders(selectedDate, { background: true }),
+        300,
+      );
     };
 
-    socket.emit("join-admin");
+    // App.jsx joins and leaves the staff room, so alerts keep working on other pages.
     socket.on("admin:orders-changed", handleOrderChanged);
 
     return () => {
+      clearTimeout(refreshTimer);
       socket.off("admin:orders-changed", handleOrderChanged);
-      socket.emit("leave-admin");
     };
   }, [selectedDate]);
 
+  // Returns whether the change was saved.
   const updateStatus = async (id, newStatus) => {
     if (!canManageStatus) {
       setMessage("⛔ You do not have permission to update status.");
-      return;
+      return false;
     }
     try {
       const token = localStorage.getItem("token");
@@ -272,9 +283,11 @@ export default function AdminDashboard({ user }) {
       );
 
       setMessage("✅ Status updated successfully");
+      return true;
     } catch (err) {
       console.error("Failed to update status:", err);
       setMessage("❌ Failed to update status");
+      return false;
     }
   };
 
@@ -320,13 +333,42 @@ export default function AdminDashboard({ user }) {
     }
   };
 
-  const updateAllStatus = (newStatus) => {
+  // Changing every listed order notifies every customer, so ask first and leave
+  // finished orders alone.
+  const requestBulkStatus = (newStatus) => {
     if (!newStatus) return;
 
-    searchableOrders.forEach((order) => {
-      const orderId = order._id || order.id;
-      if (orderId) updateStatus(orderId, newStatus);
+    const orderIds = searchableOrders
+      .filter((o) => !FINISHED_STATUSES.includes(o.status) && o.status !== newStatus)
+      .map((o) => o._id || o.id)
+      .filter(Boolean);
+    if (orderIds.length === 0) {
+      showToast(`No unfinished orders to change to ${newStatus}.`);
+      return;
+    }
+    setBulkStatus({
+      newStatus,
+      orderIds,
+      skippedCount: searchableOrders.length - orderIds.length,
     });
+  };
+
+  const confirmBulkStatus = async () => {
+    const { newStatus, orderIds } = bulkStatus;
+    setBulkStatus(null);
+
+    // An order may have been finished or canceled while the question was open.
+    const openIds = orderIds.filter((id) => {
+      const current = orders.find((o) => (o._id || o.id) === id);
+      return current && !FINISHED_STATUSES.includes(current.status);
+    });
+    const results = await Promise.all(
+      openIds.map((id) => updateStatus(id, newStatus)),
+    );
+    const failed = results.filter((saved) => !saved).length;
+    const changed = results.length - failed;
+    const summary = `${changed} order${changed === 1 ? "" : "s"} changed to ${newStatus}`;
+    showToast(failed ? `❌ ${failed} failed, ${summary}` : `✅ ${summary}`);
   };
 
   const openDeleteModal = (orderId) => {
@@ -493,7 +535,9 @@ export default function AdminDashboard({ user }) {
       })
     : filteredOrders;
 
+  // Canceled orders stay in the list but are not cooked or paid for.
   searchableOrders.forEach((order) => {
+    if (order.status === "canceled") return;
     if (!order.items || order.items.length === 0) return;
 
     order.items.forEach((item) => {
@@ -609,6 +653,7 @@ export default function AdminDashboard({ user }) {
   let totalPriceWithoutProfit = 0;
 
   filteredOrders.forEach((order) => {
+    if (order.status === "canceled") return;
     if (!order.items || order.items.length === 0) return;
 
     order.items.forEach((item) => {
@@ -879,12 +924,13 @@ Normal - 110 Birr, Special - 135 Birr
             {/* Update All Status */}
             {canManageStatus && (
               <select
-                onChange={(e) => updateAllStatus(e.target.value)}
+                onChange={(e) => requestBulkStatus(e.target.value)}
                 className="border rounded-md px-3 py-2 h-10 w-full sm:w-[220px] whitespace-normal break-words"
-                defaultValue=""
+                aria-label="Change status of all listed orders"
+                value=""
               >
                 <option value="" disabled>
-                  Select status
+                  Change all to...
                 </option>
                 {[
                   "pending",
@@ -1746,6 +1792,47 @@ Normal - 110 Birr, Special - 135 Birr
                 >
                   <FaCheck />
                   <span>Approve Full Payment</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {bulkStatus && (
+          <div className="fixed inset-0 flex items-center justify-center bg-black/50 z-50 p-4">
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="bulk-status-title"
+              className="bg-white p-6 rounded-xl shadow-lg w-80 max-w-full text-center"
+            >
+              <h2 id="bulk-status-title" className="text-lg font-bold mb-3 text-gray-900">
+                Change {bulkStatus.orderIds.length} order
+                {bulkStatus.orderIds.length === 1 ? "" : "s"} to{" "}
+                {bulkStatus.newStatus}?
+              </h2>
+              <p className="mb-6 text-sm text-gray-700">
+                Each customer gets a notification.
+                {bulkStatus.skippedCount > 0 &&
+                  ` ${bulkStatus.skippedCount} listed order${
+                    bulkStatus.skippedCount === 1 ? "" : "s"
+                  } won't change (already finished or already ${bulkStatus.newStatus}).`}
+              </p>
+              <div className="flex justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={confirmBulkStatus}
+                  className="bg-amber-800 text-white px-4 py-2 rounded-lg hover:bg-amber-900"
+                >
+                  Yes, change
+                </button>
+                <button
+                  type="button"
+                  autoFocus
+                  onClick={() => setBulkStatus(null)}
+                  className="bg-gray-200 px-4 py-2 rounded-lg hover:bg-gray-300"
+                >
+                  Go back
                 </button>
               </div>
             </div>

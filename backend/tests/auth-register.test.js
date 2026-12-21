@@ -1,19 +1,26 @@
 const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
+const jwt = require('jsonwebtoken');
 
 // Exercise the real auth router without a database or production credentials.
 process.env.JWT_SECRET = 'auth-register-local-test-only';
 let created;
+let account;
+let history;
 function stub(modulePath, exports) {
   const id = require.resolve(modulePath);
   require.cache[id] = { id, filename: id, loaded: true, exports };
 }
 stub('../src/config/prisma', {
   user: {
-    findUnique: async () => null,
+    findUnique: async () => {
+      if (account instanceof Error) throw account;
+      return account;
+    },
     create: async ({ data }) => { created.push(data); return { id: created.length, ...data }; },
   },
+  order: { findMany: async () => history },
 });
 const router = require('../src/routes/authRoutes');
 let server;
@@ -28,7 +35,7 @@ before(async () => {
   baseUrl = `http://127.0.0.1:${server.address().port}/auth`;
 });
 after(() => new Promise(resolve => server.close(resolve)));
-beforeEach(() => { created = []; });
+beforeEach(() => { created = []; account = null; history = []; });
 async function register(extra) {
   const response = await fetch(`${baseUrl}/register`, {
     method: 'POST',
@@ -57,4 +64,26 @@ test('public registration without a role creates a normal user', async () => {
   assert.equal(created[0].phone, '+251911234567');
   assert.equal(created[0].block, 'Block 1');
   assert.equal(response.body.user.role, 'user');
+});
+
+// The app signs people out on 401, so a server problem must not look like one.
+const get = async (path, token = jwt.sign({ id: 7, role: 'user' }, process.env.JWT_SECRET)) => {
+  const response = await fetch(baseUrl + path, { headers: { Authorization: `Bearer ${token}` } });
+  return { status: response.status, body: await response.json() };
+};
+test('/me answers 401 only when the login itself is no longer good', async () => {
+  account = { id: 7, name: 'Test', role: 'user' };
+  assert.equal((await get('/me')).status, 200);
+  assert.equal((await get('/me', 'not-a-token')).status, 401);
+  account = null;
+  assert.equal((await get('/me')).status, 401);
+  account = new Error('db down');
+  assert.equal((await get('/me')).status, 500);
+});
+test('canceled orders are not counted as active or as money spent', async () => {
+  account = { id: 7, name: 'Test', role: 'user', phone: '+251911234567', createdAt: new Date() };
+  history = ['pending', 'delivered', 'canceled'].map((status, id) => ({ id, status, total: 100, items: [] }));
+  const { body } = await get('/stats');
+  assert.equal(body.activeOrders, 1);
+  assert.equal(body.totalSpent, 200);
 });

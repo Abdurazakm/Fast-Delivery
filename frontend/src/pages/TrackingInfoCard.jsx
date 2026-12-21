@@ -414,7 +414,12 @@ export default function TrackingInfoCard({
   const handleCancel = async () => {
     setShowCancelModal(false);
     try {
-      await API.delete(`/orders/track/${currentOrder.trackingCode}`);
+      const res = await API.delete(
+        `/orders/track/${currentOrder.trackingCode}`,
+      );
+      if (res.data?.order) {
+        setCurrentOrder((prev) => ({ ...prev, ...res.data.order }));
+      }
       setToast({
         message: "✅ Order cancelled successfully!",
         type: "success",
@@ -883,9 +888,10 @@ export default function TrackingInfoCard({
                 <div className="relative border-l-2 border-gray-200 ml-3.5 space-y-4 my-2">
                   {currentOrder.statusHistory.map((h, hIdx) => {
                     const isCurrent = h.status === currentStatus;
+                    // Edit entries have a type instead of a status.
                     const statusTitle =
                       statusConfig[h.status]?.label ||
-                      h.status.replace("_", " ");
+                      String(h.status || h.type || "update").replace("_", " ");
                     const formattedTime = new Date(h.at).toLocaleTimeString(
                       [],
                       {

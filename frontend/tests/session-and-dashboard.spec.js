@@ -1,0 +1,177 @@
+import { test, expect } from '@playwright/test';
+
+const order = (id, status, extra = {}) => ({
+  id, status, trackingCode: `FD-10000${id}`, customerName: `Customer ${id}`, phone: `091123456${id}`,
+  location: 'Block 1', total: 290, paymentMethod: 'online', paymentStatus: 'unpaid', amountPaid: 0,
+  createdAt: new Date().toISOString(), statusHistory: [],
+  items: [{ foodType: 'ertib', ertibType: 'normal', quantity: 2, ketchup: true, spices: true, Felafil: true, unitPrice: 145, lineTotal: 290 }],
+  ...extra,
+});
+const prices = Object.fromEntries([
+  'sambusa', 'boiledEgg', 'ertibNormal', 'ertibSpecial', 'wrapNormal', 'wrapSpecial', 'fetiraBase',
+  'fetiraExtraEgg', 'donut1PairPackage', 'donut2PairPackage', 'donut4PairPackage', 'donut6PairPackage',
+  'extraKetchup', 'doubleFelafil',
+].flatMap(name => [[`${name}Price`, 145], [`${name}Cost`, 125]]));
+
+// `state` can be changed during a test: signIn is what /auth/me does.
+async function setup(page, { role = 'user', orders = [], signIn = 'ok' } = {}) {
+  const state = { orders, signIn, writes: [], inStaffRoom: false, push: () => {} };
+  await page.routeWebSocket(/socket\.io/, ws => {
+    ws.send('0{"sid":"a","upgrades":[],"pingInterval":25000,"pingTimeout":60000,"maxPayload":1000000}');
+    state.push = (...event) => ws.send(`42${JSON.stringify(event)}`);
+    ws.onMessage(message => {
+      if (message === '40') ws.send('40{"sid":"b"}');
+      if (message === '42["join-admin"]') state.inStaffRoom = true;
+      if (message === '42["leave-admin"]') state.inStaffRoom = false;
+    });
+  });
+  await page.route('**/api/**', async route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname.replace(/^\/api/, '');
+    if (request.method() !== 'GET') state.writes.push([request.method(), path, request.postDataJSON()]);
+    let json = {};
+    if (path === '/auth/me') {
+      if (state.signIn === 'offline') return route.abort();
+      if (state.signIn !== 'ok') return route.fulfill({ status: state.signIn, json: {} });
+      json = { id: 17, role, name: 'Test Person', phone: '+251911234567' };
+    }
+    if (path === '/availability') json = {
+      weeklyDays: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], cutoffTime: '23:59', itemAvailability: {},
+    };
+    if (path === '/server-time') json = { serverTime: new Date().toISOString() };
+    if (path === '/orders/pricing' || path === '/admin/pricing') json = prices;
+    if (path === '/orders') json = { data: state.orders };
+    if (['/orders/manual-orders', '/orders/my-history'].includes(path)) json = [];
+    if (path === '/orders/latest') json = state.orders;
+    if (path.startsWith('/orders/track/')) {
+      json = request.method() === 'DELETE'
+        ? { order: { ...state.orders[0], status: 'canceled' } } : state.orders[0];
+    }
+    await route.fulfill({ json });
+  });
+  await page.addInitScript(role => {
+    localStorage.setItem('ertib_order_guide_v1', 'seen');
+    localStorage.setItem('pwa_install_dismissed_until', '9999999999999');
+    if (!sessionStorage.getItem('signed-in-once')) {
+      sessionStorage.setItem('signed-in-once', '1');
+      localStorage.setItem('token', 'local-mocked-auth');
+      localStorage.setItem('role', role);
+    }
+  }, role);
+  return state;
+}
+const token = page => page.evaluate(() => localStorage.getItem('token'));
+
+for (const failure of ['offline', 500]) {
+  test(`staff stay signed in after a failed start (${failure}) and can try again`, async ({ page }) => {
+    const state = await setup(page, { role: 'employ', signIn: failure });
+    await page.goto('/admin');
+    await expect(page.getByText("Can't connect right now")).toBeVisible();
+    await expect(page.getByText('Access Denied')).toHaveCount(0);
+    expect(await token(page)).toBeTruthy();
+    state.signIn = 'ok';
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.getByText('My Dashboard')).toBeVisible();
+  });
+}
+test('the profile page survives a weak signal and loads by itself', async ({ page }) => {
+  const state = await setup(page, { signIn: 'offline' });
+  await page.goto('/profile');
+  await expect(page.getByText("Can't connect right now")).toBeVisible();
+  state.signIn = 'ok';
+  await expect(page.getByText('Test Person').first()).toBeVisible({ timeout: 10000 });
+  await expect(page).toHaveURL(/\/profile$/);
+  expect(await token(page)).toBeTruthy();
+});
+test('a refused login still signs the person out', async ({ page }) => {
+  await setup(page, { signIn: 401 });
+  await page.goto('/profile');
+  await expect(page).toHaveURL(/\/login$/);
+  expect(await token(page)).toBeNull();
+});
+
+for (const role of ['admin', 'employ', 'supleyer']) {
+  test(`${role} gets live orders, also after leaving the dashboard`, async ({ page }) => {
+    const state = await setup(page, { role, orders: [order(1, 'pending')] });
+    await page.goto('/admin');
+    await expect(page.getByRole('checkbox', { name: '2 × normal Both' })).toBeVisible();
+    await expect.poll(() => state.inStaffRoom).toBe(true);
+    state.orders = [order(1, 'pending'), order(2, 'pending')];
+    state.push('admin:orders-changed', {});
+    await expect(page.getByRole('checkbox', { name: '4 × normal Both' })).toBeVisible();
+    await page.locator('a[href="/"]:visible').first().click();
+    await expect(page).toHaveURL(/\/$/);
+    await page.waitForTimeout(300);
+    expect(state.inStaffRoom).toBe(true);
+  });
+}
+test('customers are not placed in the staff room', async ({ page }) => {
+  const state = await setup(page);
+  await page.goto('/menu');
+  await page.waitForTimeout(1000);
+  expect(state.inStaffRoom).toBe(false);
+});
+
+test('changing all orders asks first and leaves finished orders alone', async ({ page }) => {
+  const state = await setup(page, { role: 'employ', orders: [
+    order(1, 'pending'), order(2, 'in_progress'), order(3, 'delivered'), order(4, 'canceled'), order(5, 'no_show'),
+  ] });
+  await page.goto('/admin');
+  // Canceled food is not cooked: 4 of the 5 orders count.
+  await expect(page.getByRole('checkbox', { name: '8 × normal Both' })).toBeVisible();
+  const changeAll = page.getByLabel('Change status of all listed orders');
+  const dialog = page.getByRole('dialog', { name: 'Change 2 orders to delivered?' });
+
+  await changeAll.selectOption('delivered');
+  await expect(dialog).toContainText("3 listed orders won't change");
+  await dialog.getByRole('button', { name: 'Go back' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(state.writes).toEqual([]);
+
+  await changeAll.selectOption('delivered');
+  await dialog.getByRole('button', { name: 'Yes, change' }).click();
+  await expect(page.getByText('✅ 2 orders changed to delivered')).toBeVisible();
+  expect(state.writes.map(([, path, body]) => [path, body.status]).sort()).toEqual([
+    ['/orders/1/status', 'delivered'], ['/orders/2/status', 'delivered'],
+  ]);
+});
+
+test('an emptied price box is not saved as 0', async ({ page }) => {
+  const state = await setup(page, { role: 'admin' });
+  await page.goto('/availability');
+  await page.getByRole('button', { name: /Dynamic Pricing/ }).click();
+  const price = page.getByLabel('Ertib (Normal) customer price');
+  await expect(price).toHaveValue('145');
+  await price.fill('');
+  await page.getByRole('button', { name: 'Save All Menu Prices' }).click();
+  await expect(page.getByText('Enter the customer price for Ertib (Normal). Nothing was saved.')).toBeVisible();
+  await expect(price).toBeFocused();
+  expect(state.writes).toEqual([]);
+  await price.fill('150');
+  await page.getByRole('button', { name: 'Save All Menu Prices' }).click();
+  await expect.poll(() => state.writes.length).toBe(1);
+  expect(state.writes[0][2].ertibNormalPrice).toBe(150);
+});
+
+test('a canceled order stays visible as canceled, and its edit history opens', async ({ page }) => {
+  await setup(page, { orders: [order(1, 'pending', {
+    statusHistory: [{ status: 'pending', at: new Date().toISOString() }, { type: 'order_edited', at: new Date().toISOString(), note: 'x' }],
+  })] });
+  await page.addInitScript(() => { Date.prototype.getHours = () => 12; }); // Before the cutoff.
+  await page.goto('/track/FD-100001');
+  await page.getByText('Status Timeline & Activity').click();
+  await expect(page.getByText('order edited', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel Order', exact: true }).click();
+  await page.getByPlaceholder("Type 'cancel' to confirm").fill('cancel');
+  await page.getByRole('button', { name: 'Confirm Cancel' }).click();
+  await expect(page.getByText('Order was canceled', { exact: true })).toBeVisible();
+});
+test('the home page hides only orders the customer canceled themselves', async ({ page }) => {
+  await setup(page, { orders: [
+    order(1, 'canceled', { statusHistory: [{ status: 'canceled', at: new Date().toISOString(), by: 'customer' }] }),
+    order(2, 'canceled', { statusHistory: [{ status: 'canceled', at: new Date().toISOString() }] }),
+  ] });
+  await page.goto('/');
+  await expect(page.getByText('Your Active Orders')).toBeVisible();
+  await expect(page.getByText('Order was canceled', { exact: true })).toHaveCount(1);
+});

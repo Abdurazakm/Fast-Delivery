@@ -104,10 +104,15 @@ test("admin saves separate Wrap prices and costs without changing Ertib", async 
     localStorage.setItem("role", "admin");
   });
   await page.route("**/api/auth/me", (route) => route.fulfill({ json: { id: 1, role: "admin", name: "Admin" } }));
+  // The server always returns every price; the page refuses to save blank ones.
+  const allPrices = Object.fromEntries([
+    "sambusa", "boiledEgg", "fetiraBase", "fetiraExtraEgg", "donut1PairPackage", "donut2PairPackage",
+    "donut4PairPackage", "donut6PairPackage", "extraKetchup", "doubleFelafil",
+  ].flatMap((name) => [[`${name}Price`, 30], [`${name}Cost`, 20]]));
   let saved;
   await page.route("**/api/admin/pricing", async (route) => {
     if (route.request().method() === "PUT") saved = route.request().postDataJSON();
-    await route.fulfill({ json: saved || pricing });
+    await route.fulfill({ json: saved || { ...allPrices, ...pricing } });
   });
   await page.goto("/availability");
   await page.getByRole("button", { name: "Dynamic Pricing & Margins" }).click();

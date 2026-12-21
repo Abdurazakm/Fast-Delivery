@@ -219,6 +219,12 @@ const PRICING_GROUPS = [
   },
 ];
 
+// Number("") is 0, so an emptied box must be caught before it is saved as free.
+const isValidPrice = (value) => {
+  const text = String(value ?? "").trim();
+  return text !== "" && Number.isFinite(Number(text)) && Number(text) >= 0;
+};
+
 const PRESET_PAUSE_REASONS = [
   "Kitchen at peak rush capacity",
   "Sold out of today's ingredients",
@@ -561,11 +567,25 @@ export default function AdminAvailability() {
   };
 
   const handleSavePricing = async () => {
+    const invalidKey = PRICING_FIELDS.find((key) => !isValidPrice(pricing[key]));
+    if (invalidKey) {
+      const field = PRICING_GROUPS.flatMap((group) => group.items).find(
+        (item) => item.priceKey === invalidKey || item.costKey === invalidKey,
+      );
+      const isCost = field?.costKey === invalidKey;
+      setToastMessage(
+        `Enter the ${isCost ? "food cost" : "customer price"} for ${field?.title || invalidKey}. Nothing was saved.`,
+      );
+      setToastType("error");
+      document.getElementById(`pricing-${invalidKey}`)?.focus();
+      return;
+    }
+
     try {
       setSavingPrices(true);
       const payload = {};
       PRICING_FIELDS.forEach((key) => {
-        payload[key] = Number(pricing[key]) || 0;
+        payload[key] = Number(pricing[key]);
       });
 
       const res = await API.put("/admin/pricing", payload);
@@ -574,7 +594,7 @@ export default function AdminAvailability() {
       setToastType("success");
     } catch (err) {
       console.error("Error updating prices:", err);
-      setToastMessage("Failed to update prices.");
+      setToastMessage(err.response?.data?.message || "Failed to update prices.");
       setToastType("error");
     } finally {
       setSavingPrices(false);
@@ -1331,12 +1351,17 @@ export default function AdminAvailability() {
                                   type="number"
                                   min="0"
                                   step="1"
+                                  id={`pricing-${field.priceKey}`}
+                                  aria-invalid={
+                                    pricing[field.priceKey] !== undefined &&
+                                    !isValidPrice(pricing[field.priceKey])
+                                  }
                                   value={pricing[field.priceKey] ?? ""}
                                   aria-label={`${field.title} customer price`}
                                   onChange={(e) =>
                                     handlePriceChange(field.priceKey, e.target.value)
                                   }
-                                  className="w-full px-3 py-2 pr-10 rounded-lg border border-slate-200 bg-white font-semibold text-sm text-slate-800 focus:ring-2 focus:ring-amber-500 outline-none"
+                                  className="w-full px-3 py-2 pr-10 rounded-lg border border-slate-200 aria-invalid:border-rose-500 aria-invalid:bg-rose-50 bg-white font-semibold text-sm text-slate-800 focus:ring-2 focus:ring-amber-500 outline-none"
                                 />
                                 <span className="absolute right-2.5 top-2.5 text-xs font-semibold text-slate-400">
                                   ETB
@@ -1354,12 +1379,17 @@ export default function AdminAvailability() {
                                   type="number"
                                   min="0"
                                   step="1"
+                                  id={`pricing-${field.costKey}`}
+                                  aria-invalid={
+                                    pricing[field.costKey] !== undefined &&
+                                    !isValidPrice(pricing[field.costKey])
+                                  }
                                   value={pricing[field.costKey] ?? ""}
                                   aria-label={`${field.title} food cost`}
                                   onChange={(e) =>
                                     handlePriceChange(field.costKey, e.target.value)
                                   }
-                                  className="w-full px-3 py-2 pr-10 rounded-lg border border-slate-200 bg-white text-sm text-slate-700 focus:ring-2 focus:ring-amber-500 outline-none"
+                                  className="w-full px-3 py-2 pr-10 rounded-lg border border-slate-200 aria-invalid:border-rose-500 aria-invalid:bg-rose-50 bg-white text-sm text-slate-700 focus:ring-2 focus:ring-amber-500 outline-none"
                                 />
                                 <span className="absolute right-2.5 top-2.5 text-xs font-semibold text-slate-400">
                                   ETB

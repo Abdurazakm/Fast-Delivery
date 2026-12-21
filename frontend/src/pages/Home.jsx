@@ -76,8 +76,15 @@ const MENU_ITEMS = [
   },
 ];
 
-export default function Home() {
+// Customers know about orders they canceled themselves; don't list those as active.
+const isCanceledByCustomer = (order) =>
+  order.status === "canceled" &&
+  Array.isArray(order.statusHistory) &&
+  order.statusHistory.some((entry) => entry.by === "customer");
+
+export default function Home({ user: appUser }) {
   const [user, setUser] = useState(null);
+  const [userLoadFailed, setUserLoadFailed] = useState(false);
   const [message, setMessage] = useState("");
   const [serviceAvailable, setServiceAvailable] = useState(true);
   const [toast, setToast] = useState(null);
@@ -94,6 +101,9 @@ export default function Home() {
   );
 
   const roleLower = (user?.role || "").toLowerCase();
+
+  // The app retries after a weak signal; load this page again once it gets through.
+  const appUserRecovered = userLoadFailed && Boolean(appUser);
 
   // Fetch user & latest orders
   useEffect(() => {
@@ -116,18 +126,19 @@ export default function Home() {
             : resOrder.data
               ? [resOrder.data]
               : [];
-          setLatestOrders(orders);
+          setLatestOrders(orders.filter((o) => !isCanceledByCustomer(o)));
         } catch {
           setLatestOrders([]);
         }
       } catch {
         setUser(null);
         setLatestOrders([]);
+        setUserLoadFailed(true);
       }
     };
 
     fetchUserAndOrder();
-  }, []);
+  }, [appUserRecovered]);
 
   const handleTrackOrder = async () => {
     const code = trackingCodeInput.trim();

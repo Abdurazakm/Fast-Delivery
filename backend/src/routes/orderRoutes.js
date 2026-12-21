@@ -89,7 +89,11 @@ function generateTrackingCode() {
 async function isDuplicate(phone, items) {
   const twoMinutesAgo = new Date(Date.now() - 2 * 60 * 1000);
   const recentOrders = await prisma.order.findMany({
-    where: { phone, createdAt: { gte: twoMinutesAgo } },
+    where: {
+      phone,
+      createdAt: { gte: twoMinutesAgo },
+      status: { not: "canceled" },
+    },
   });
 
   if (!recentOrders.length) return false;
@@ -942,6 +946,17 @@ router.post(
           .json({ message: "Order not found for this tracking code" });
       }
 
+      if (order.status === "canceled") {
+        if (req.file) {
+          await deleteUploadedFile(req.file);
+        }
+        return res.status(409).json({
+          message:
+            "This order was canceled, so it can't take a payment receipt. Contact support if you already paid.",
+          code: "ORDER_CANCELED",
+        });
+      }
+
       // If user uploaded OCR raw text or ref, parse it
       const parsedOcr = parseReceiptText(ocrRawText || "");
       const normalizedRef = (transactionRef || parsedOcr.reference || "").trim();
@@ -1139,6 +1154,13 @@ router.put(
 
       if (!order) return res.status(404).json({ message: "Order not found" });
 
+      if (order.status === "canceled" && req.user?.role !== "admin") {
+        return res.status(409).json({
+          message: "This order was canceled. Please place a new order instead.",
+          code: "ORDER_CANCELED",
+        });
+      }
+
       let computedTotal = order.total;
       let builtItems = order.items;
 
@@ -1178,6 +1200,10 @@ router.put(
 
       // ----------------------------------------------------
       // Smart Payment Reconciliation Logic (Option 1)
+      //
+      // Only staff may approve a payment. While a receipt is being verified,
+      // amountPaid is just what the customer reported, so an edit must never
+      // treat it as money received.
       // ----------------------------------------------------
       const alreadyPaidAmount =
         order.amountPaid !== null && order.amountPaid !== undefined && Number(order.amountPaid) > 0
@@ -1190,13 +1216,26 @@ router.put(
       let nextAmountPaid = alreadyPaidAmount;
       let editNotice = null;
 
-      const wasAlreadyApprovedOrPartial =
-        alreadyPaidAmount > 0 ||
+      const hasApprovedPayment =
         order.paymentStatus === "paid" ||
-        order.paymentStatus === "partially_paid" ||
-        order.paymentStatus === "verifying";
+        order.paymentStatus === "partially_paid";
 
-      if (wasAlreadyApprovedOrPartial) {
+      if (order.paymentStatus === "verifying") {
+        if (computedTotal !== alreadyPaidAmount) {
+          editNotice = {
+            type: "receipt_review",
+            alreadyPaidAmount,
+            computedTotal,
+          };
+
+          emitAdminNotification({
+            type: "order-edited-receipt-review",
+            title: "🔎 Order Edited: Check Receipt",
+            message: `${order.customerName} edited order (${maskTrackingCode(order.trackingCode)}) before the receipt was checked. Receipt says: ${alreadyPaidAmount} ETB, New Total: ${computedTotal} ETB.`,
+            trackingCode: order.trackingCode,
+          });
+        }
+      } else if (hasApprovedPayment) {
         if (computedTotal > alreadyPaidAmount) {
           // Total INCREASED: shortfall detected
           const shortfall = computedTotal - alreadyPaidAmount;
@@ -1249,9 +1288,11 @@ router.put(
             type: "order_edited",
             at: new Date().toISOString(),
             note:
-              editNotice.type === "shortfall"
-                ? `Order edited after payment. New total: ${computedTotal} ETB (Shortfall: ${editNotice.shortfall} ETB unpaid).`
-                : `Order edited after payment. New total: ${computedTotal} ETB (Overpayment: ${editNotice.overpayment} ETB refund due).`,
+              editNotice.type === "receipt_review"
+                ? `Order edited while the receipt was being checked. New total: ${computedTotal} ETB.`
+                : editNotice.type === "shortfall"
+                  ? `Order edited after payment. New total: ${computedTotal} ETB (Shortfall: ${editNotice.shortfall} ETB unpaid).`
+                  : `Order edited after payment. New total: ${computedTotal} ETB (Overpayment: ${editNotice.overpayment} ETB refund due).`,
           },
         ];
       }
@@ -1324,8 +1365,11 @@ router.put(
 );
 
 /**
- * Delete order by tracking code (guest or authenticated)
+ * Cancel order by tracking code (guest or authenticated)
  * Admin can cancel any time, guests follow service availability rules
+ *
+ * The order is kept with status "canceled" so staff can still see what was
+ * paid and refund it.
  */
 router.delete(
   "/track/:code",
@@ -1342,17 +1386,39 @@ router.delete(
 
       if (!order) return res.status(404).json({ message: "Order not found" });
 
-      await prisma.order.delete({
+      const closedReason = {
+        canceled: "This order is already canceled.",
+        delivered: "This order was already delivered, so it can't be canceled.",
+        no_show: "This order is already closed. Please contact support.",
+      }[order.status];
+      if (closedReason) {
+        return res
+          .status(409)
+          .json({ message: closedReason, code: "ORDER_CLOSED" });
+      }
+
+      const canceledOrder = await prisma.order.update({
         where: { id: order.id },
+        data: {
+          status: "canceled",
+          statusHistory: [
+            ...(Array.isArray(order.statusHistory) ? order.statusHistory : []),
+            {
+              status: "canceled",
+              at: new Date().toISOString(),
+              by: req.user?.role === "admin" ? "admin" : "customer",
+            },
+          ],
+        },
       });
 
-      emitOrderDeleted(order);
+      emitOrderUpdated(canceledOrder, "status");
 
       const maskedCode = maskTrackingCode(order.trackingCode);
       const cancelTitle = `Order (${maskedCode}) Canceled ❌`;
       const cancelMsg = `Your order (${maskedCode}) has been canceled.`;
 
-      sendNotificationForOrder(order, {
+      sendNotificationForOrder(canceledOrder, {
         title: cancelTitle,
         body: cancelMsg,
         url: `/track/${order.trackingCode}`,
@@ -1364,17 +1430,42 @@ router.delete(
         },
       }).catch((err) => console.error("❌ Customer cancellation push failed:", err?.message));
 
-      emitTargetedOrderNotification(order, {
+      emitTargetedOrderNotification(canceledOrder, {
         type: "status",
         status: "canceled",
         title: cancelTitle,
         message: cancelMsg,
       });
 
-      res.json({ message: "Order deleted successfully" });
+      // Tell staff when a canceled order has money attached to it.
+      const receiptUnchecked = order.paymentStatus === "verifying";
+      if (
+        receiptUnchecked ||
+        order.paymentStatus === "paid" ||
+        order.paymentStatus === "partially_paid"
+      ) {
+        const amount =
+          Number(order.amountPaid) ||
+          (order.paymentStatus === "paid" ? Number(order.total) : 0);
+        emitAdminNotification({
+          type: "order-canceled-payment",
+          title: receiptUnchecked
+            ? "🔎 Order Canceled: Check Receipt"
+            : "💵 Order Canceled: Refund Due",
+          message: receiptUnchecked
+            ? `${order.customerName} canceled order (${maskedCode}) before the receipt was checked. Receipt says: ${amount} ETB.`
+            : `${order.customerName} canceled order (${maskedCode}). Paid: ${amount} ETB.`,
+          trackingCode: order.trackingCode,
+        });
+      }
+
+      res.json({
+        message: "Order canceled successfully",
+        order: canceledOrder,
+      });
     } catch (err) {
-      console.error("❌ Error deleting order by tracking code:", err);
-      res.status(500).json({ message: "Server error while deleting order" });
+      console.error("❌ Error canceling order by tracking code:", err);
+      res.status(500).json({ message: "Server error while canceling order" });
     }
   },
 );
