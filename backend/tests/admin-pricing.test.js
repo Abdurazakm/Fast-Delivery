@@ -13,7 +13,9 @@ function stub(modulePath, exports) {
   const id = require.resolve(modulePath);
   require.cache[id] = { id, filename: id, loaded: true, exports };
 }
-stub("../src/config/prisma", { pricing: {
+stub("../src/config/prisma", { user: {
+  findUnique: async () => ({ id: 1, name: "Admin", role: "admin" }),
+}, pricing: {
   findFirst: async () => stored,
   update: async ({ data }) => { stored = { ...stored, ...data }; return stored; },
 } });

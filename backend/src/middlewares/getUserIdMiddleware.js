@@ -1,7 +1,7 @@
-const jwt = require('jsonwebtoken');
+const { getCurrentUser } = require('../utils/currentUser');
 
 // Middleware to get userId or set null for guest
-function getUserIdMiddleware(req, res, next) {
+async function getUserIdMiddleware(req, res, next) {
   const authHeader = req.headers.authorization;
 
   if (!authHeader) {
@@ -19,10 +19,14 @@ function getUserIdMiddleware(req, res, next) {
   }
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.userId = decoded.id || null; // set userId from token
-    req.userRole = decoded.role || null;
+    const user = await getCurrentUser(token);
+    req.userId = user?.id || null; // deleted account → guest
+    req.userRole = user?.role || null;
   } catch (err) {
+    if (!err.invalidToken) {
+      console.error('❌ Failed to load user:', err);
+      return res.status(500).json({ message: 'Server error' });
+    }
     console.warn('⚠️ Invalid token, proceeding as guest');
     req.userId = null; // treat as guest
     req.userRole = null;

@@ -1,8 +1,8 @@
 const express = require("express");
 const router = express.Router();
-const jwt = require("jsonwebtoken");
 const prisma = require("../config/prisma");
 const { normalizePhone, isValidPhone } = require("../utils/phone");
+const { getCurrentUser } = require("../utils/currentUser");
 const checkServiceAvailability = require("../middlewares/serviceAvailability");
 const { sendSMS } = require("../services/smsService");
 const {
@@ -46,7 +46,7 @@ const TRACK_BASE_URL =
   process.env.TRACK_BASE_URL || "https://fetan.delivery/track";
   // process.env.TRACK_BASE_URL || "http://localhost:5173/track";
 
-function optionalAuthMiddleware(req, res, next) {
+async function optionalAuthMiddleware(req, res, next) {
   const authHeader = req.headers.authorization || "";
   const token = authHeader.startsWith("Bearer ")
     ? authHeader.slice(7).trim()
@@ -58,8 +58,12 @@ function optionalAuthMiddleware(req, res, next) {
   }
 
   try {
-    req.user = jwt.verify(token, process.env.JWT_SECRET);
+    req.user = await getCurrentUser(token); // null if the account was deleted
   } catch (err) {
+    if (!err.invalidToken) {
+      console.error("❌ Failed to load user:", err);
+      return res.status(500).json({ message: "Server error" });
+    }
     req.user = null;
   }
 

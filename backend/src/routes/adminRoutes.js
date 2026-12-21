@@ -6,9 +6,77 @@ const {
   authMiddleware,
   adminMiddleware,
 } = require("../middlewares/authMiddleware");
-const { normalizePhone } = require("../utils/phone");
+const { normalizePhone, isValidPhone } = require("../utils/phone");
 const { normalizePricing, getActivePricing } = require("../config/pricing");
 const { emitPricingUpdated } = require("../socket");
+
+// Roles an admin may hand out here. Admins have their own route below.
+const STAFF_ROLES = ["employ", "supleyer"];
+
+router.post(
+  "/create-staff",
+  authMiddleware,
+  adminMiddleware,
+  async (req, res) => {
+    try {
+      const { name, phone, password, role } = req.body;
+
+      if (typeof name !== "string" || !name.trim() || !phone || !password) {
+        return res
+          .status(400)
+          .json({ message: "Please fill in the name, phone and password." });
+      }
+      if (!STAFF_ROLES.includes(role)) {
+        return res
+          .status(400)
+          .json({ message: "Role must be employ or supleyer." });
+      }
+      if (!isValidPhone(phone)) {
+        return res
+          .status(400)
+          .json({ message: "Enter a valid Ethiopian phone number." });
+      }
+      if (typeof password !== "string" || password.length < 4) {
+        return res
+          .status(400)
+          .json({ message: "Password must be at least 4 characters long." });
+      }
+
+      const normalizedPhone = normalizePhone(phone);
+      const existing = await prisma.user.findUnique({
+        where: { phone: normalizedPhone },
+      });
+      if (existing) {
+        return res
+          .status(400)
+          .json({ message: "This phone number already has an account." });
+      }
+
+      const user = await prisma.user.create({
+        data: {
+          name: name.trim(),
+          phone: normalizedPhone,
+          password: await bcrypt.hash(password, 10),
+          role,
+          block: "",
+        },
+      });
+
+      res.status(201).json({
+        message: "Staff account created.",
+        user: {
+          id: user.id,
+          name: user.name,
+          phone: user.phone,
+          role: user.role,
+        },
+      });
+    } catch (err) {
+      console.error("❌ Error creating staff account:", err);
+      res.status(500).json({ message: "Failed to create staff account." });
+    }
+  },
+);
 
 router.post(
   "/create-admin",

@@ -10,6 +10,7 @@ let cutoffTime;
 let order;
 let writes;
 let removedUploads;
+let dbUser;
 const availability = () => ({
   weeklyDays: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
   cutoffTime,
@@ -22,10 +23,18 @@ function stub(modulePath, exports) {
 stub('../src/config/prisma', {
   availability: { findFirst: async () => availability() },
   pricing: { findFirst: async () => null },
-  user: { findFirst: async () => null },
+  user: {
+    findFirst: async () => null,
+    findUnique: async () => {
+      if (dbUser instanceof Error) throw dbUser;
+      return dbUser;
+    },
+  },
   order: {
     findFirst: async ({ where }) => where.trackingCode ? order : null,
     findUnique: async () => order,
+    findMany: async () => [],
+    count: async () => 0,
     create: async ({ data }) => { writes++; return { id: 1, status: 'pending', ...data }; },
     update: async ({ data }) => { writes++; return { ...order, ...data }; },
     delete: async () => { writes++; return order; },
@@ -44,6 +53,7 @@ stub('../src/utils/cloudinary', {
   getUploadedFileUrl: () => '/mock-receipt.png', deleteUploadedFile: async () => { removedUploads++; },
 });
 const router = require('../src/routes/orderRoutes');
+const { getUserIdMiddleware } = require('../src/middlewares/getUserIdMiddleware');
 let server;
 let baseUrl;
 before(async () => {
@@ -57,7 +67,9 @@ before(async () => {
 });
 after(() => new Promise(resolve => server.close(resolve)));
 beforeEach(() => { cutoffTime = '23:59'; order = null; writes = 0; removedUploads = 0; });
-async function request(method, path, role, body) {
+// The database role matches the token's unless a test passes its own account.
+async function request(method, path, role, body, account = { id: 17, name: 'Test', role }) {
+  dbUser = account;
   const headers = { 'Content-Type': 'application/json' };
   if (role) headers.Authorization = `Bearer ${jwt.sign({ id: 17, role }, process.env.JWT_SECRET)}`;
   const response = await fetch(baseUrl + path, {
@@ -161,4 +173,59 @@ test('OCR fallback is validated and cannot override an explicitly invalid amount
   assert.equal((await request('POST', '/track/FD-123456/payment-proof', null, { ocrRawText: 'CBE\nAmount: 250.00 ETB' })).status, 400);
   assert.equal(writes, 0);
   assert.equal((await request('POST', '/track/FD-123456/payment-proof', null, { ocrRawText })).status, 200);
+});
+
+// Tokens last 720 days, so the role inside one can be stale. The database wins.
+const account = role => ({ id: 17, name: 'Test', role });
+const staffLists = ['/?date=2026-12-21', '/manual-orders?date=2026-12-21'];
+for (const role of ['employ', 'employee', 'supleyer', 'admin']) {
+  test(`user promoted to ${role} can load orders with their old token`, async () => {
+    for (const path of staffLists) {
+      assert.equal((await request('GET', path, 'user', undefined, account(role))).status, 200, path);
+    }
+  });
+}
+for (const role of ['admin', 'employ']) {
+  test(`demoted ${role} loses staff access despite their old token`, async () => {
+    for (const [method, path] of [
+      ...staffLists.map(path => ['GET', path]),
+      ['POST', '/manual'], ['PUT', '/1/status'], ['DELETE', '/1'],
+    ]) {
+      const response = await request(method, path, role, method === 'GET' ? undefined : {}, account('user'));
+      assert.equal(response.status, 403, `${method} ${path}`);
+    }
+    assert.equal(writes, 0);
+  });
+}
+test('optional-auth order edits use the current role', async () => {
+  const employee = await request('PUT', '/track/FD-123456', 'user', {}, account('employ'));
+  assert.equal(employee.status, 403);
+  assert.match(employee.body.message, /Employees can add orders/);
+  cutoffTime = '-1:00';
+  const demotedAdmin = await request('PUT', '/track/missing', 'admin', {}, account('user'));
+  assert.equal(demotedAdmin.status, 403); // No longer bypasses the cutoff.
+  assert.equal(writes, 0);
+});
+test('deleted account is rejected, and a lookup failure is not reported as a bad login', async () => {
+  for (const path of staffLists) {
+    assert.equal((await request('GET', path, 'admin', undefined, null)).status, 401);
+    assert.equal((await request('GET', path, 'admin', undefined, new Error('db down'))).status, 500);
+  }
+  assert.equal((await request('PUT', '/track/missing', 'admin', {}, new Error('db down'))).status, 500);
+});
+test('order creation takes the requester role from the database', async () => {
+  const authorization = `Bearer ${jwt.sign({ id: 17, role: 'admin' }, process.env.JWT_SECRET)}`;
+  for (const [current, userId, userRole] of [[account('user'), 17, 'user'], [null, null, null]]) {
+    dbUser = current;
+    const req = { headers: { authorization } };
+    let continued = false;
+    await getUserIdMiddleware(req, {}, () => { continued = true; });
+    assert.ok(continued);
+    assert.equal(req.userId, userId);
+    assert.equal(req.userRole, userRole);
+  }
+});
+test('an invalid token is still refused', async () => {
+  const response = await fetch(baseUrl + staffLists[0], { headers: { Authorization: 'Bearer not-a-token' } });
+  assert.equal(response.status, 403);
 });

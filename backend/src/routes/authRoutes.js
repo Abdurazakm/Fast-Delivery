@@ -25,7 +25,7 @@ const authMiddleware = async (req, res, next) => {
 // ✅ Register route
 router.post("/register", async (req, res) => {
   try {
-    const { name, phone, password, role, block } = req.body;
+    const { name, phone, password, block } = req.body;
 
     // Validate required fields
     if (!name || !phone || !password) {
@@ -56,7 +56,8 @@ router.post("/register", async (req, res) => {
         phone: normalized,
         block: block || "",
         password: hashedPassword,
-        role: role || "user",
+        // Public endpoint: never take the role from the request body.
+        role: "user",
       },
     });
 

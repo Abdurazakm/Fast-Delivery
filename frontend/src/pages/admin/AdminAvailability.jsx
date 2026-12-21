@@ -20,8 +20,10 @@ import {
   Info,
   Save,
   Check,
+  Users,
 } from "lucide-react";
 import Toast from "../Toast";
+import StaffAccountForm from "./StaffAccountForm";
 import { getSocket } from "../../socket";
 
 const PRICING_FIELDS = [
@@ -227,7 +229,7 @@ const PRESET_PAUSE_REASONS = [
 const DAYS_OPTIONS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export default function AdminAvailability() {
-  const [activeTab, setActiveTab] = useState("schedule"); // 'schedule' | 'items' | 'pricing'
+  const [activeTab, setActiveTab] = useState("schedule"); // 'schedule' | 'items' | 'pricing' | 'staff'
   const [availability, setAvailability] = useState({
     weeklyDays: ["Mon", "Tue", "Wed", "Thu"],
     cutoffTime: "18:00",
@@ -893,6 +895,18 @@ export default function AdminAvailability() {
               <DollarSign className="w-4 h-4" />
               Dynamic Pricing & Margins
             </button>
+
+            <button
+              onClick={() => setActiveTab("staff")}
+              className={`pb-3 px-3 text-sm font-semibold flex items-center gap-2 border-b-2 transition whitespace-nowrap ${
+                activeTab === "staff"
+                  ? "border-amber-600 text-amber-700"
+                  : "border-transparent text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              <Users className="w-4 h-4" />
+              Staff Accounts
+            </button>
           </div>
 
           {/* ============================================================== */}
@@ -1373,6 +1387,18 @@ export default function AdminAvailability() {
                 </button>
               </div>
             </div>
+          )}
+
+          {/* ============================================================== */}
+          {/* TAB 4: STAFF ACCOUNTS                                          */}
+          {/* ============================================================== */}
+          {activeTab === "staff" && (
+            <StaffAccountForm
+              onCreated={(message) => {
+                setToastMessage(message);
+                setToastType("success");
+              }}
+            />
           )}
         </main>
       </div>

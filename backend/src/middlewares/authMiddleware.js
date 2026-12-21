@@ -1,19 +1,22 @@
-const jwt = require('jsonwebtoken');
+const { getCurrentUser } = require('../utils/currentUser');
 
-function authMiddleware(req, res, next) {
+async function authMiddleware(req, res, next) {
   const authHeader = req.headers.authorization;
   if (!authHeader) return res.status(401).json({ message: 'No token' });
   const token = authHeader.split(' ')[1];
   if (!token) return res.status(401).json({ message: 'Malformed token' });
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = decoded;
-    console.log('Authenticated user:', req.user.id);
-    return next();
+    req.user = await getCurrentUser(token);
   } catch (err) {
-    return res.status(403).json({ message: 'Invalid token' });
+    if (err.invalidToken) return res.status(403).json({ message: 'Invalid token' });
+    console.error('❌ Failed to load authenticated user:', err);
+    return res.status(500).json({ message: 'Server error' });
   }
+
+  if (!req.user) return res.status(401).json({ message: 'Account no longer exists' });
+  console.log('Authenticated user:', req.user.id);
+  return next();
 }
 
 function adminMiddleware(req, res, next) {
