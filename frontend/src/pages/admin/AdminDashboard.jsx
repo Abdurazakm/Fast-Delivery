@@ -897,7 +897,8 @@ Normal - 110 Birr, Special - 135 Birr
             )}
           </div>
         </div>
-        {orders.length > 0 && (
+        {/* Suppliers see only the summary of all orders, so no search or filter. */}
+        {orders.length > 0 && !isSupleyer && (
           <div className="flex flex-wrap justify-end items-center gap-2 mb-4">
             {/* Search */}
             <input

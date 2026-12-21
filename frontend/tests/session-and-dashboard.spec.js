@@ -152,6 +152,16 @@ test('staff see a receipt over the total as a tip or fee, and the extra stays on
   await expect(page.getByText(/Exact Match/)).toHaveCount(0);
 });
 
+for (const [role, shown] of [['supleyer', false], ['employ', true], ['admin', true]]) {
+  test(`search and location filter ${shown ? 'show' : 'are hidden'} for ${role}`, async ({ page }) => {
+    await setup(page, { role, orders: [order(1, 'pending'), order(2, 'pending', { location: 'Block 9' })] });
+    await page.goto('/admin');
+    await expect(page.getByText('📊 Order Summary (All)')).toBeVisible();
+    await expect(page.getByPlaceholder('Search by tracking, name, phone, location, status')).toHaveCount(shown ? 1 : 0);
+    await expect(page.getByRole('option', { name: 'Block 9' })).toHaveCount(shown ? 1 : 0);
+  });
+}
+
 test('an emptied price box is not saved as 0', async ({ page }) => {
   const state = await setup(page, { role: 'admin' });
   await page.goto('/availability');
