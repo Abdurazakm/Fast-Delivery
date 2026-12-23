@@ -24,6 +24,18 @@ import { getSocket } from "../../socket";
 
 const FINISHED_STATUSES = ["delivered", "canceled", "no_show"];
 
+const FOOD_NAMES = {
+  ertib: "Ertib",
+  wrap: "Wrap",
+  sambusa: "Sambusa",
+  boiled_egg: "Boiled Egg",
+  fetira: "Fetira",
+  donut: "Donut",
+};
+// Old orders may have no food type; they were all ertib.
+const getItemFood = (item) =>
+  FOOD_NAMES[item?.foodType] ? item.foodType : "ertib";
+
 export default function AdminDashboard({ user }) {
   const [orders, setOrders] = useState([]);
   const navigate = useNavigate();
@@ -31,6 +43,7 @@ export default function AdminDashboard({ user }) {
   const [message, setMessage] = useState("");
   const [selectedDate, setSelectedDate] = useState(dayjs());
   const [selectedLocation, setSelectedLocation] = useState("All");
+  const [selectedFood, setSelectedFood] = useState("All"); // admins and suppliers
   const [checkedItems, setCheckedItems] = useState({});
   const [trackingSearch, setTrackingSearch] = useState("");
   const [prevStatuses, setPrevStatuses] = useState({});
@@ -507,10 +520,19 @@ export default function AdminDashboard({ user }) {
   let boiledEggProfit = 0;
   let ertibProfit = 0;
 
-  const filteredOrders =
-    selectedLocation === "All"
-      ? orders
-      : orders.filter((order) => order.location === selectedLocation);
+  const isSelectedFood = (item) =>
+    selectedFood === "All" || getItemFood(item) === selectedFood;
+  // An order is listed when it contains the chosen food. The summary, totals
+  // and report then count only that food from it.
+  const filteredOrders = orders.filter(
+    (order) =>
+      (selectedLocation === "All" || order.location === selectedLocation) &&
+      (selectedFood === "All" || (order.items || []).some(isSelectedFood)),
+  );
+  const filterLabel =
+    [selectedLocation, FOOD_NAMES[selectedFood]]
+      .filter((name) => name && name !== "All")
+      .join(" · ") || "All";
 
   const normalizedSearch = trackingSearch.trim().toLowerCase();
   const searchableOrders = normalizedSearch
@@ -535,12 +557,24 @@ export default function AdminDashboard({ user }) {
       })
     : filteredOrders;
 
+  // Foods ordered this day. A chosen food stays listed on days without it, so
+  // changing the day never quietly switches back to all food.
+  const foodOptions = Object.keys(FOOD_NAMES).filter(
+    (food) =>
+      food === selectedFood ||
+      orders.some(
+        (order) =>
+          order.status !== "canceled" &&
+          (order.items || []).some((item) => getItemFood(item) === food),
+      ),
+  );
+
   // Canceled orders stay in the list but are not cooked or paid for.
   searchableOrders.forEach((order) => {
     if (order.status === "canceled") return;
     if (!order.items || order.items.length === 0) return;
 
-    order.items.forEach((item) => {
+    order.items.filter(isSelectedFood).forEach((item) => {
       let key;
       const unitPrice = Number(item.unitPrice ?? getUnitPrice(item)) || 0;
       const qty = Number(item.quantity) || 0;
@@ -656,7 +690,7 @@ export default function AdminDashboard({ user }) {
     if (order.status === "canceled") return;
     if (!order.items || order.items.length === 0) return;
 
-    order.items.forEach((item) => {
+    order.items.filter(isSelectedFood).forEach((item) => {
       const qty = Number(item?.quantity) || 0;
 
       // Count by type
@@ -699,7 +733,8 @@ export default function AdminDashboard({ user }) {
 
     html2canvas(summaryCard, { scale: 2 }).then((canvas) => {
       const link = document.createElement("a");
-      link.download = `Ertib_Summary_${selectedDate.format("YYYY-MM-DD")}.png`;
+      const food = selectedFood === "All" ? "" : `_${FOOD_NAMES[selectedFood].replace(" ", "_")}`;
+      link.download = `Ertib_Summary_${selectedDate.format("YYYY-MM-DD")}${food}.png`;
       link.href = canvas.toDataURL("image/png");
       link.click();
     });
@@ -780,6 +815,22 @@ Normal - 110 Birr, Special - 135 Birr
 📲 Order online: https://fetan.delivery/
 📞 Call optionally: 0954724664`,
   };
+
+  const foodFilter = (
+    <select
+      value={selectedFood}
+      onChange={(e) => setSelectedFood(e.target.value)}
+      aria-label="Filter by food"
+      className="border rounded-md px-3 py-2 h-10 bg-white shadow-sm w-full sm:w-[220px]"
+    >
+      <option value="All">All food</option>
+      {foodOptions.map((food) => (
+        <option key={food} value={food}>
+          {FOOD_NAMES[food]}
+        </option>
+      ))}
+    </select>
+  );
 
   const openSmsModal = () => setSmsModalOpen(true);
   const closeSmsModal = () => setSmsModalOpen(false);
@@ -897,7 +948,10 @@ Normal - 110 Birr, Special - 135 Birr
             )}
           </div>
         </div>
-        {/* Suppliers see only the summary of all orders, so no search or filter. */}
+        {/* Suppliers see only the summary, so the food filter is all they need. */}
+        {orders.length > 0 && isSupleyer && (
+          <div className="flex justify-end mb-4">{foodFilter}</div>
+        )}
         {orders.length > 0 && !isSupleyer && (
           <div className="flex flex-wrap justify-end items-center gap-2 mb-4">
             {/* Search */}
@@ -921,6 +975,8 @@ Normal - 110 Birr, Special - 135 Birr
                 </option>
               ))}
             </select>
+
+            {isAdmin && foodFilter}
 
             {/* Update All Status */}
             {canManageStatus && (
@@ -983,7 +1039,8 @@ Normal - 110 Birr, Special - 135 Birr
           </p>
 
           <p style={{ marginBottom: "12px", fontWeight: "600" }}>
-            {selectedLocation}
+            {filterLabel}
+            {selectedFood !== "All" && " only"}
           </p>
 
           <table
@@ -1004,94 +1061,30 @@ Normal - 110 Birr, Special - 135 Birr
               </tr>
             </thead>
             <tbody>
-              <tr>
-                <td style={{ border: "1px solid #fbbf24", padding: "4px" }}>
-                  Normal
-                </td>
-                <td style={{ border: "1px solid #fbbf24", padding: "4px" }}>
-                  {normalCount}
-                </td>
-              </tr>
-              <tr>
-                <td style={{ border: "1px solid #fbbf24", padding: "4px" }}>
-                  Special
-                </td>
-                <td style={{ border: "1px solid #fbbf24", padding: "4px" }}>
-                  {specialCount}
-                </td>
-              </tr>
-              <tr>
-                <td style={{ border: "1px solid #fbbf24", padding: "4px" }}>
-                  Normal Wrap (ቂጣ)
-                </td>
-                <td style={{ border: "1px solid #fbbf24", padding: "4px" }}>
-                  {normalWrapCount}
-                </td>
-              </tr>
-              <tr>
-                <td style={{ border: "1px solid #fbbf24", padding: "4px" }}>
-                  Special Wrap (ቂጣ)
-                </td>
-                <td style={{ border: "1px solid #fbbf24", padding: "4px" }}>
-                  {specialWrapCount}
-                </td>
-              </tr>
-              <tr>
-                <td style={{ border: "1px solid #fbbf24", padding: "4px" }}>
-                  Extra Ketchup
-                </td>
-                <td style={{ border: "1px solid #fbbf24", padding: "4px" }}>
-                  {extraKetchupCount}
-                </td>
-              </tr>
-              <tr>
-                <td style={{ border: "1px solid #fbbf24", padding: "4px" }}>
-                  Double Felafil
-                </td>
-                <td style={{ border: "1px solid #fbbf24", padding: "4px" }}>
-                  {doubleFelafilCount}
-                </td>
-              </tr>
-              <tr>
-                <td style={{ border: "1px solid #fbbf24", padding: "4px" }}>
-                  Sambusa
-                </td>
-                <td style={{ border: "1px solid #fbbf24", padding: "4px" }}>
-                  {sambusaCount}
-                </td>
-              </tr>
-              <tr>
-                <td style={{ border: "1px solid #fbbf24", padding: "4px" }}>
-                  Boiled Egg
-                </td>
-                <td style={{ border: "1px solid #fbbf24", padding: "4px" }}>
-                  {boiledEggCount}
-                </td>
-              </tr>
-              <tr>
-                <td style={{ border: "1px solid #fbbf24", padding: "4px" }}>
-                  Fetira
-                </td>
-                <td style={{ border: "1px solid #fbbf24", padding: "4px" }}>
-                  {fetiraCount}
-                </td>
-              </tr>
-              <tr>
-                <td style={{ border: "1px solid #fbbf24", padding: "4px" }}>
-                  Donut Packages
-                </td>
-                <td style={{ border: "1px solid #fbbf24", padding: "4px" }}>
-                  {donutPackageCount}
-                </td>
-              </tr>
-              <tr>
-                <td style={{ border: "1px solid #fbbf24", padding: "4px" }}>
-                  Total Donuts
-                </td>
-                <td style={{ border: "1px solid #fbbf24", padding: "4px" }}>
-                  {donutTotalCount}
-                </td>
-              </tr>
+              {[
+                ["Normal", normalCount, ["ertib"]],
+                ["Special", specialCount, ["ertib"]],
+                ["Normal Wrap (ቂጣ)", normalWrapCount, ["wrap"]],
+                ["Special Wrap (ቂጣ)", specialWrapCount, ["wrap"]],
+                ["Extra Ketchup", extraKetchupCount, ["ertib", "wrap"]],
+                ["Double Felafil", doubleFelafilCount, ["ertib", "wrap"]],
+                ["Sambusa", sambusaCount, ["sambusa"]],
+                ["Boiled Egg", boiledEggCount, ["boiled_egg"]],
+                ["Fetira", fetiraCount, ["fetira"]],
+                ["Donut Packages", donutPackageCount, ["donut"]],
+                ["Total Donuts", donutTotalCount, ["donut"]],
+              ]
+                .filter(([, , foods]) => selectedFood === "All" || foods.includes(selectedFood))
+                .map(([name, count]) => (
+                  <tr key={name}>
+                    <td style={{ border: "1px solid #fbbf24", padding: "4px" }}>
+                      {name}
+                    </td>
+                    <td style={{ border: "1px solid #fbbf24", padding: "4px" }}>
+                      {count}
+                    </td>
+                  </tr>
+                ))}
             </tbody>
           </table>
 
@@ -1116,6 +1109,13 @@ Normal - 110 Birr, Special - 135 Birr
           </p>
         </div>
 
+        {selectedFood !== "All" && orders.length > 0 && filteredOrders.length === 0 && (
+          <p className="text-center text-gray-500 mb-4">
+            No {FOOD_NAMES[selectedFood]} ordered on this day
+            {selectedLocation !== "All" && ` for ${selectedLocation}`}.
+          </p>
+        )}
+
         {/* Summary card */}
         {searchableOrders.length > 0 && (
           <div className="bg-amber-100 p-4 rounded-lg mb-4 shadow relative">
@@ -1139,7 +1139,7 @@ Normal - 110 Birr, Special - 135 Birr
             )}
 
             <h2 className="font-semibold text-lg mb-2 pr-10">
-              📊 Order Summary ({selectedLocation})
+              📊 Order Summary ({filterLabel})
             </h2>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-sm">
               {Object.keys(summary || {}).map((key) => (
@@ -1190,7 +1190,9 @@ Normal - 110 Birr, Special - 135 Birr
           <p className="text-center text-gray-500">Loading orders...</p>
         ) : searchableOrders.length === 0 ? (
           <p className="text-center text-gray-500">
-            {normalizedSearch ? "🔎 No orders matched your search." : message}
+            {normalizedSearch && filteredOrders.length > 0
+              ? "🔎 No orders matched your search."
+              : message}
           </p>
         ) : (
           <div className="overflow-x-auto">

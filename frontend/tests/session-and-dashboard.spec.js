@@ -162,6 +162,83 @@ for (const [role, shown] of [['supleyer', false], ['employ', true], ['admin', tr
   });
 }
 
+test('suppliers can filter the summary and the report by food', async ({ page }) => {
+  const sambusa = { foodType: 'sambusa', quantity: 5, unitPrice: 145, lineTotal: 725 };
+  const state = await setup(page, { role: 'supleyer', orders: [
+    order(1, 'pending', { items: [...order(1).items, sambusa] }),
+    order(2, 'pending', { items: [{ foodType: 'wrap', ertibType: 'special', quantity: 3, ketchup: true, spices: true, Felafil: true, unitPrice: 145, lineTotal: 435 }] }),
+    order(3, 'canceled', { items: [{ foodType: 'fetira', quantity: 4, unitPrice: 145, lineTotal: 580 }] }),
+  ] });
+  await page.goto('/admin');
+  const food = page.getByLabel('Filter by food');
+  const report = page.locator('#hiddenSummaryCard');
+  // Only food that will be cooked is listed: the fetira order was canceled.
+  await expect(food.getByRole('option')).toHaveText(['All food', 'Ertib', 'Wrap', 'Sambusa']);
+  await expect(page.getByRole('checkbox')).toHaveCount(3);
+  await expect(report.locator('tbody tr')).toHaveCount(11);
+  await expect(report).toContainText('Total Price : 1250 Birr'); // 10 items at a cost of 125
+
+  await food.selectOption('Sambusa');
+  await expect(page.getByText('📊 Order Summary (Sambusa)')).toBeVisible();
+  await expect(page.getByRole('checkbox')).toHaveCount(1);
+  await expect(page.getByRole('checkbox', { name: '5 × Sambusa' })).toBeVisible();
+  await expect(report.locator('tbody tr')).toHaveText(['Sambusa5']);
+  await expect(report.getByText('Sambusa only', { exact: true })).toHaveCount(1);
+  await expect(report).toContainText('Total Price : 625 Birr');
+
+  // On a day without it, the choice stays and says so instead of showing all food.
+  state.orders = [order(4, 'pending')];
+  await page.getByRole('button', { name: '⬅️' }).click();
+  await expect(page.getByText('No Sambusa ordered on this day.')).toBeVisible();
+  await expect(food).toHaveValue('sambusa');
+  await expect(page.getByRole('checkbox')).toHaveCount(0);
+});
+
+test('admins filter the list, summary, totals and bulk changes by food', async ({ page }) => {
+  const sambusa = quantity => ({ foodType: 'sambusa', quantity, unitPrice: 145, lineTotal: 145 * quantity });
+  const state = await setup(page, { role: 'admin', orders: [
+    order(1, 'pending', { items: [...order(1).items, sambusa(5)] }),
+    order(2, 'pending'),
+    order(3, 'pending', { items: [sambusa(3)], location: 'Block 9' }),
+    order(4, 'delivered', { items: [sambusa(1)] }),
+  ] });
+  await page.goto('/admin');
+  const food = page.getByLabel('Filter by food');
+  const code = id => page.getByText(`FD-10000${id}`).filter({ visible: true });
+  await expect(food.getByRole('option')).toHaveText(['All food', 'Ertib', 'Sambusa']);
+  await expect(code(2)).not.toHaveCount(0);
+
+  await food.selectOption('Sambusa');
+  await expect(page.getByText('📊 Order Summary (Sambusa)')).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: '9 × Sambusa' })).toBeVisible();
+  // The ertib in order 1 is not counted: 9 sambusa at 145, costing 125 each.
+  await expect(page.getByText('Total Delivered Price: 1305 Birr')).toBeVisible();
+  await expect(page.getByText('Estimated Profit: 180 Birr')).toBeVisible();
+  for (const id of [1, 3, 4]) await expect(code(id)).not.toHaveCount(0);
+  await expect(code(2)).toHaveCount(0);
+
+  // "Change all" touches only the listed orders.
+  await page.getByLabel('Change status of all listed orders').selectOption('in_progress');
+  await page.getByRole('dialog', { name: 'Change 2 orders to in_progress?' }).getByRole('button', { name: 'Yes, change' }).click();
+  await expect(page.getByText('✅ 2 orders changed to in_progress')).toBeVisible();
+  expect(state.writes.map(([, path]) => path).sort()).toEqual(['/orders/1/status', '/orders/3/status']);
+
+  // Both filters together, including when nothing matches.
+  const location = page.locator('select').filter({ has: page.getByRole('option', { name: 'Block 9' }) });
+  await location.selectOption('Block 9');
+  await expect(page.getByText('📊 Order Summary (Block 9 · Sambusa)')).toBeVisible();
+  await expect(page.locator('#hiddenSummaryCard').getByText('Block 9 · Sambusa only', { exact: true })).toHaveCount(1);
+  await food.selectOption('Ertib');
+  await expect(page.getByText('No Ertib ordered on this day for Block 9.')).toBeVisible();
+});
+
+test('the food filter is not shown to employees', async ({ page }) => {
+  await setup(page, { role: 'employ', orders: [order(1, 'pending')] });
+  await page.goto('/admin');
+  await expect(page.getByText('📊 Order Summary (All)')).toBeVisible();
+  await expect(page.getByLabel('Filter by food')).toHaveCount(0);
+});
+
 test('an emptied price box is not saved as 0', async ({ page }) => {
   const state = await setup(page, { role: 'admin' });
   await page.goto('/availability');
