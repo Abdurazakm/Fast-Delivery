@@ -1,0 +1,649 @@
+/* The customer's step-by-step order page. */
+.order-wizard {
+  --ow-ink: #331703;
+  --ow-brand: #92400e;
+  --ow-orange: #ff9a0d;
+  --ow-soft: #fff1da;
+  --ow-line: #ead9c6;
+  --ow-muted: #6d5442;
+  max-width: 40rem;
+  margin-inline: auto;
+  padding: 0.5rem 1rem 11rem;
+  color: var(--ow-ink);
+}
+/* One colour per topping, the same on every screen. */
+.order-wizard .is-spice {
+  --tone: #a85a00;
+}
+.order-wizard .is-ketchup {
+  --tone: #c0311b;
+}
+.order-wizard .is-extra-ketchup {
+  --tone: #8e1b52;
+}
+.order-wizard .is-felafil {
+  --tone: #3b7a1e;
+}
+
+.order-wizard button {
+  cursor: pointer;
+}
+.order-wizard button:disabled {
+  cursor: default;
+}
+.ow-screen {
+  animation:
+    ow-in 0.16s ease-out,
+    ow-hold 0.4s;
+}
+@keyframes ow-in {
+  from {
+    opacity: 0.4;
+  }
+}
+/* A new screen ignores taps for a moment, so a double tap on the one before
+   never picks a food or sends the order. */
+@keyframes ow-hold {
+  from,
+  99% {
+    pointer-events: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .order-page .order-wizard .ow-screen {
+    animation: ow-hold 0.4s !important;
+  }
+}
+
+.ow-top {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 3.5rem;
+}
+.ow-top h1 {
+  flex: 1;
+  min-width: 0;
+  font-size: 1.4rem;
+  line-height: 1.15;
+  font-weight: 800;
+  text-wrap: balance;
+  outline: 0;
+}
+.ow-back {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.75rem;
+  border-radius: 50%;
+  background: var(--ow-soft);
+}
+.ow-message {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.75rem;
+  padding: 0.25rem 0.25rem 0.25rem 0.9rem;
+  border: 2px solid #f59e0b;
+  border-radius: 16px;
+  background: #fffbeb;
+  font-size: 0.95rem;
+}
+.ow-message svg {
+  flex: none;
+  width: 1.2rem;
+  height: 1.2rem;
+}
+.ow-message span {
+  flex: 1;
+  min-width: 0;
+}
+.ow-message button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.75rem;
+}
+
+/* The main button stays in reach, above the bottom menu on phones. */
+.ow-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  margin-top: 1rem;
+  padding: 0.75rem 0;
+  background: #fff;
+}
+.order-wizard .ow-main-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  width: 100%;
+  min-height: 3.5rem;
+  padding: 0.5rem 1rem;
+  border-radius: 18px;
+  background: var(--ow-brand);
+  color: #fff;
+  font-size: 1.15rem;
+  font-weight: 700;
+  text-align: center;
+}
+.ow-main-button:hover:not(:disabled) {
+  background: #78350f;
+}
+.ow-main-button:disabled {
+  opacity: 0.45;
+}
+
+/* Food */
+.ow-usual {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  margin-bottom: 0.75rem;
+  padding: 0.5rem 1rem 0.5rem 0.5rem;
+  border-radius: 18px;
+  background: var(--ow-orange);
+  text-align: left;
+}
+.ow-usual img {
+  flex: none;
+  width: 62px;
+  height: 62px;
+  border-radius: 13px;
+  object-fit: cover;
+}
+.ow-usual b {
+  font-weight: 700;
+}
+.ow-usual-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.95rem;
+  line-height: 1.3;
+}
+.ow-usual-text > :not(.ow-tags) {
+  display: block;
+}
+
+/* One big button per answer. A topping that is on has its own colour. */
+.order-wizard .ow-answer {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: clamp(4.25rem, 11dvh, 6rem);
+  margin-bottom: 0.6rem;
+  padding: 0.6rem 1.1rem;
+  border-radius: 20px;
+  background: var(--tone, var(--ow-soft));
+  text-align: left;
+}
+.ow-answer[class*="is-"] {
+  color: #fff;
+}
+.ow-answer[aria-current] {
+  box-shadow: inset 0 0 0 3px var(--ow-brand);
+}
+.ow-answer b {
+  flex: 1;
+  min-width: 0;
+  font-size: 1.25rem;
+  font-weight: 800;
+  line-height: 1.25;
+}
+.ow-answer small {
+  display: block;
+  font-size: 0.95rem;
+  font-weight: 500;
+}
+.ow-answer svg {
+  flex: none;
+  width: 2.2rem;
+  height: 2.2rem;
+  color: var(--ow-brand);
+}
+.order-wizard .ow-topping:not([class*="is-"]) {
+  background: #f1ece6;
+}
+.ow-sizes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+  margin-bottom: 1rem;
+}
+.order-wizard .ow-sizes button {
+  min-height: clamp(4.5rem, 12dvh, 6rem);
+  border: 3px solid var(--ow-line);
+  border-radius: 20px;
+}
+.order-wizard .ow-sizes [aria-pressed="true"] {
+  border-color: var(--ow-brand);
+  background: var(--ow-brand);
+  color: #fff;
+}
+.ow-sizes b {
+  display: block;
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+/* How many: always the same − 1 +. */
+.ow-stepper {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 0.2rem;
+}
+.ow-stepper button {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  background: var(--ow-brand);
+  color: #fff;
+  touch-action: manipulation;
+}
+.order-wizard .ow-stepper button:disabled {
+  background: var(--ow-line);
+}
+.ow-stepper .is-remove {
+  background: var(--ow-soft);
+  color: var(--ow-brand);
+}
+.order-wizard .ow-stepper svg {
+  width: 1.35rem;
+  height: 1.35rem;
+  color: inherit;
+  stroke-width: 3;
+}
+.ow-stepper .is-remove svg {
+  stroke-width: 2;
+}
+.ow-stepper span {
+  min-width: 2rem;
+  font-size: 1.25rem;
+  font-weight: 800;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.ow-quantity {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0 0.25rem 0.6rem;
+}
+.ow-quantity > b {
+  font-size: clamp(1.05rem, 5vw, 1.25rem);
+  font-weight: 800;
+}
+.ow-quantity .ow-stepper button {
+  width: 3.25rem;
+  height: 3.25rem;
+}
+.ow-quantity .ow-stepper span {
+  min-width: 3rem;
+  font-size: 1.8rem;
+}
+.ow-quantity.is-big {
+  flex-direction: column;
+  gap: 1.5rem;
+  padding-top: clamp(2rem, 12dvh, 6rem);
+}
+.ow-quantity.is-big > b {
+  font-size: 1.5rem;
+}
+.ow-quantity.is-big .ow-stepper button {
+  width: 5.5rem;
+  height: 5.5rem;
+}
+.order-wizard .ow-quantity.is-big svg {
+  width: 2.4rem;
+  height: 2.4rem;
+}
+.ow-quantity.is-big .ow-stepper span {
+  min-width: min(8rem, 28vw);
+  font-size: 4.5rem;
+  line-height: 1;
+}
+
+.ow-switch {
+  position: relative;
+  flex: none;
+  width: 3.6rem;
+  height: 2.1rem;
+  border-radius: 2rem;
+  background: #a3968a;
+}
+.ow-switch::after {
+  content: "";
+  position: absolute;
+  top: 0.2rem;
+  left: 0.2rem;
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s;
+}
+[aria-checked="true"] .ow-switch {
+  background: #ffffff66;
+}
+[aria-checked="true"] .ow-switch::after {
+  transform: translateX(1.5rem);
+}
+
+.ow-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  margin-top: 0.3rem;
+}
+.ow-tag {
+  padding: 0.15rem 0.5rem;
+  border-radius: 9px;
+  background: var(--tone, var(--ow-line));
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.ow-tag[class*="is-"] {
+  color: #fff;
+}
+
+/* Block, phone and room */
+.ow-blocks {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.ow-blocks button {
+  min-height: 3.5rem;
+  border: 3px solid transparent;
+  border-radius: 15px;
+  background: var(--ow-soft);
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+.ow-blocks .is-wide {
+  grid-column: 1 / -1;
+  border: 2px solid var(--ow-line);
+  background: none;
+  font-size: 1rem;
+}
+.ow-blocks .is-current {
+  border-color: var(--ow-brand);
+}
+.ow-input {
+  width: 100%;
+  height: 3.5rem;
+  margin: 0.75rem 0;
+  padding: 0 0.9rem;
+  border: 2px solid var(--ow-brand);
+  border-radius: 16px;
+  background: #fff;
+  font-size: 1.1rem;
+}
+.ow-number {
+  display: block;
+  width: 100%;
+  margin: 0.75rem 0;
+  padding: 0.5rem 0;
+  border: 0;
+  background: none;
+  font-size: 2rem;
+  font-weight: 800;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  outline: 0;
+  caret-color: var(--ow-brand);
+}
+.ow-number:focus-visible {
+  border-radius: 14px;
+  box-shadow: 0 0 0 2px var(--ow-line);
+}
+.ow-number::placeholder,
+.ow-input::placeholder {
+  color: #a58c78;
+  opacity: 1;
+}
+.ow-hint {
+  margin: 0.25rem 0 0.75rem;
+  color: var(--ow-muted);
+  font-size: 0.95rem;
+  text-align: center;
+}
+.ow-hint.is-wrong {
+  color: #b91c1c;
+  font-weight: 700;
+}
+.ow-note {
+  margin-bottom: 0.25rem;
+  padding: 0.6rem 0.9rem;
+  border-radius: 14px;
+  background: #e3f4d7;
+  font-weight: 700;
+}
+.ow-pad {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+.ow-pad button {
+  display: grid;
+  place-items: center;
+  min-height: clamp(3.5rem, 9vh, 4.4rem);
+  border-radius: 18px;
+  background: var(--ow-soft);
+  font-size: 1.65rem;
+  font-weight: 700;
+  touch-action: manipulation;
+}
+.ow-pad button:active {
+  background: var(--ow-line);
+}
+
+/* Your order */
+.ow-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--ow-line);
+}
+.ow-row-item {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+  line-height: 1.25;
+  text-align: left;
+}
+.ow-row-item img {
+  flex: none;
+  width: 68px;
+  height: 68px;
+  border-radius: 14px;
+  object-fit: cover;
+}
+.ow-row-item span {
+  min-width: 0;
+}
+.ow-row-item b,
+.ow-row-item small {
+  display: block;
+}
+.ow-row-item small {
+  color: var(--ow-muted);
+  font-size: 0.85rem;
+}
+.ow-row-item b svg {
+  display: inline;
+  width: 14px;
+  height: 14px;
+  margin-left: 0.4rem;
+  color: var(--ow-brand);
+}
+.ow-row-item em {
+  color: #b91c1c;
+  font-size: 0.9rem;
+  font-style: normal;
+  font-weight: 700;
+}
+.ow-row.is-sold-out img {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+.order-wizard .ow-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 3.5rem;
+  margin: 1rem 0;
+  border: 3px solid var(--ow-orange);
+  border-radius: 18px;
+  background: #fff7e9;
+  font-size: 1.1rem;
+  font-weight: 800;
+}
+.ow-add svg {
+  stroke-width: 3;
+}
+.ow-details {
+  border: 2px solid var(--ow-line);
+  border-radius: 18px;
+}
+.ow-details button {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 3.4rem;
+  padding: 0.4rem 1rem;
+  text-align: left;
+}
+.ow-details button + button {
+  border-top: 1px solid var(--ow-line);
+}
+.ow-details svg {
+  flex: none;
+  width: 1.3rem;
+  height: 1.3rem;
+  color: var(--ow-brand);
+}
+.ow-details b {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+.ow-details u {
+  color: var(--ow-brand);
+  font-size: 0.9rem;
+}
+.ow-dialog {
+  position: relative;
+  width: min(24rem, calc(100vw - 2rem));
+  margin: auto;
+  padding: 1.25rem;
+  border-radius: 24px;
+  background: #fff;
+  color: var(--ow-ink);
+}
+.ow-dialog::backdrop {
+  background: rgb(51 23 3 / 60%);
+}
+.ow-dialog h2 {
+  padding-right: 2.75rem;
+  font-size: 1.35rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.ow-dialog p {
+  margin: 0.4rem 0 1rem;
+}
+.ow-dialog .ow-dialog-close {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+}
+.ow-second-button {
+  width: 100%;
+  min-height: 3rem;
+  margin-top: 0.5rem;
+  color: var(--ow-brand);
+  font-weight: 700;
+}
+
+@media (max-width: 359px) {
+  .order-wizard .ow-row-item img {
+    width: 44px;
+    height: 44px;
+  }
+}
+@media (max-width: 639px) {
+  /* After the food is picked there is only the question, no menus. */
+  .order-page:has(.is-focused) > header,
+  body:has(.order-wizard.is-focused) nav[aria-label="Mobile Navigation"] {
+    display: none;
+  }
+  .order-page:has(.is-focused) {
+    --order-nav-height: 0px;
+  }
+  .order-wizard.is-focused {
+    padding-top: 0;
+    padding-bottom: 7rem;
+  }
+  .order-wizard:has(.ow-bar .ow-quantity) {
+    padding-bottom: 11rem;
+  }
+  .is-focused .ow-top {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    min-height: 4.25rem;
+    background: #fff;
+  }
+  .is-focused .ow-bar {
+    padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  }
+  /* The bar floats over the page, so leave room for a message in it. */
+  .order-wizard:has(.ow-bar .ow-message) {
+    padding-bottom: 16rem;
+  }
+  .ow-bar {
+    position: fixed;
+    inset-inline: 0;
+    bottom: var(--order-nav-height);
+    margin: 0;
+    padding: 0.6rem 1rem;
+    border-top: 1px solid var(--ow-line);
+  }
+}
+@media (min-width: 640px) {
+  .order-wizard {
+    padding-bottom: 3rem;
+  }
+  .ow-blocks {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+  .ow-pad {
+    max-width: 24rem;
+    margin-inline: auto;
+  }
+}
+
+/* The install offer waits on the other pages, so it never covers an order. */
+body:has(.order-wizard) .pwa-install-banner {
+  display: none;
+}

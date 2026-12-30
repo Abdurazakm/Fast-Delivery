@@ -2,13 +2,11 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { FaTelegram } from "react-icons/fa";
 import {
-  ArrowRight,
   Phone,
   Clock,
   Sparkles,
   Search,
   ShieldCheck,
-  Utensils,
   MapPin,
   X,
   ExternalLink,
@@ -26,55 +24,16 @@ import { onMessageListener } from "../firebase";
 import PushNotificationPrompt from "../components/PushNotificationPrompt";
 import NotificationBell from "../components/NotificationBell";
 import Navbar from "../components/Navbar";
+import FoodCard from "../components/FoodCard";
+import { usePricing } from "../utils/usePricing";
+import {
+  buildDefaultItem,
+  DEFAULT_ITEM_AVAILABILITY,
+  FOOD_TYPE_LABELS,
+  FOOD_TYPES,
+  getItemUnitPrice,
+} from "../utils/orderItems";
 import Logo from "../components/Logo";
-
-const DEFAULT_ITEM_AVAILABILITY = {
-  ertib: true,
-  wrap: true,
-  fetira: true,
-  donut: true,
-  sambusa: true,
-  boiled_egg: true,
-};
-
-const MENU_ITEMS = [
-  {
-    id: "ertib",
-    name: "Ertib",
-    emoji: "🍲",
-    desc: "Famous Leyla recipe with crispy felafil & fresh bread",
-  },
-  {
-    id: "wrap",
-    name: "Wrap",
-    emoji: "🌯",
-    desc: "Ertib with ቂጣ instead of ዳቦ, with the same toppings & extras",
-  },
-  {
-    id: "fetira",
-    name: "Fetira",
-    emoji: "🥞",
-    desc: "Flaky layered flatbread with eggs & honey",
-  },
-  {
-    id: "sambusa",
-    name: "Sambusa",
-    emoji: "🥟",
-    desc: "Golden crispy pastry with spiced filling",
-  },
-  {
-    id: "donut",
-    name: "Donut",
-    emoji: "🍩",
-    desc: "Fresh soft glazed doughnuts in pairs",
-  },
-  {
-    id: "boiled_egg",
-    name: "Boiled Egg",
-    emoji: "🥚",
-    desc: "Nutritious quick protein boiled fresh",
-  },
-];
 
 // Customers know about orders they canceled themselves; don't list those as active.
 const isCanceledByCustomer = (order) =>
@@ -96,6 +55,7 @@ export default function Home({ user: appUser }) {
   const [latestOrders, setLatestOrders] = useState([]);
   const [serverOffsetMs, setServerOffsetMs] = useState(0);
   const [formattedCutoff, setFormattedCutoff] = useState("");
+  const pricing = usePricing();
   const [itemAvailability, setItemAvailability] = useState(
     DEFAULT_ITEM_AVAILABILITY,
   );
@@ -287,17 +247,10 @@ export default function Home({ user: appUser }) {
     };
   }, [serverOffsetMs]);
 
-  const handleOrderClick = (foodOrEvent) => {
-    const isString = typeof foodOrEvent === "string";
-    const foodId = isString ? foodOrEvent : "ertib";
-
-    if (
-      isString &&
-      itemAvailability[foodId] === false &&
-      user?.role !== "admin"
-    ) {
+  const handleOrderClick = (foodId) => {
+    if (itemAvailability[foodId] === false && user?.role !== "admin") {
       setToast({
-        message: `⚠️ ${MENU_ITEMS.find((item) => item.id === foodId)?.name || "This item"} is currently sold out.`,
+        message: `⚠️ ${FOOD_TYPE_LABELS[foodId] || "This item"} is currently sold out.`,
         type: "error",
       });
       return;
@@ -316,7 +269,7 @@ export default function Home({ user: appUser }) {
       });
       return;
     }
-    navigate(isString ? `/order?food=${foodId}` : "/order");
+    navigate(`/order?food=${foodId}`);
   };
 
   const handleLogout = () => {
@@ -389,32 +342,19 @@ export default function Home({ user: appUser }) {
             </span>
           </h1>
 
-          <p className="text-sm sm:text-base text-gray-700 max-w-lg mx-auto font-medium leading-relaxed">
-            Leyla's famous Tuludimtu Ertib, sweet Fetira, crispy Sambusa & donuts — delivered fast and hot straight to AASTU dorm blocks!
-          </p>
-
-          {/* Primary Call-to-Actions (Mobile First: Full-width stacked on mobile, inline on desktop) */}
-          <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3 w-full">
-            <button
-              onClick={() => handleOrderClick("ertib")}
-              className={`w-full sm:w-auto min-h-[50px] px-8 py-3.5 rounded-2xl font-extrabold text-sm sm:text-base transition-all flex items-center justify-center gap-2 cursor-pointer shadow-md ${
-                serviceAvailable || user?.role === "admin"
-                  ? "bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white shadow-amber-200/60 active:scale-98"
-                  : "bg-gray-200 text-gray-500 cursor-not-allowed border border-gray-300"
-              }`}
-            >
-              <Utensils className="w-5 h-5 shrink-0" />
-              <span>{serviceAvailable ? "Place Your Order" : "Ordering Closed"}</span>
-              <ArrowRight className="w-4 h-4 ml-0.5 shrink-0" />
-            </button>
-
-            <Link
-              to="/menu"
-              className="w-full sm:w-auto min-h-[50px] px-7 py-3.5 rounded-2xl bg-white hover:bg-gray-50 active:bg-gray-100 text-gray-900 border-2 border-gray-200 font-extrabold text-sm sm:text-base shadow-xs transition hover:border-amber-300 active:scale-98 flex items-center justify-center gap-2 group"
-            >
-              <span>Explore Menu</span>
-              <ArrowRight className="w-4 h-4 text-amber-600 group-hover:translate-x-0.5 transition-transform" />
-            </Link>
+          <div className="food-grid text-left">
+            {FOOD_TYPES.map((foodType) => (
+              <FoodCard
+                key={foodType}
+                foodType={foodType}
+                price={getItemUnitPrice(buildDefaultItem(foodType), pricing)}
+                soldOut={
+                  itemAvailability[foodType] === false && user?.role !== "admin"
+                }
+                closed={!serviceAvailable && user?.role !== "admin"}
+                onOpen={() => handleOrderClick(foodType)}
+              />
+            ))}
           </div>
 
           <a
@@ -465,17 +405,15 @@ export default function Home({ user: appUser }) {
           <section id="track-section" className="bg-white rounded-3xl border border-gray-200 shadow-sm p-5 sm:p-8 max-w-xl mx-auto text-center space-y-4">
             <div>
               <h2 className="text-base sm:text-lg font-black text-gray-950">
-                Track Existing Order
+                Track your order
               </h2>
-              <p className="text-xs sm:text-sm text-gray-600 font-medium mt-1">
-                Have a tracking code? Enter it below to check delivery progress.
-              </p>
             </div>
 
             <div className="flex flex-col sm:flex-row gap-2.5 max-w-md mx-auto w-full">
               <input
                 type="text"
                 placeholder="e.g. FD-523814"
+                aria-label="Tracking code"
                 value={trackingCodeInput}
                 onChange={(e) => setTrackingCodeInput(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && handleTrackOrder()}
@@ -506,44 +444,37 @@ export default function Home({ user: appUser }) {
 
         {/* Why Choose Fetan Delivery (Trust Badges) */}
         <section className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4">
-          <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-xs flex items-start gap-3.5">
+          <div className="bg-white p-4 rounded-2xl border border-gray-100 shadow-xs flex items-center gap-3.5">
             <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
               <MapPin className="w-5 h-5" />
             </div>
             <div>
               <h3 className="font-extrabold text-sm sm:text-base text-gray-950">
-                Direct To Dorm Blocks
+                Straight to your dorm block
               </h3>
-              <p className="text-xs sm:text-sm text-gray-600 font-medium mt-0.5 leading-relaxed">
-                We deliver directly to AASTU student dorms without walking to the campus gate.
-              </p>
             </div>
           </div>
 
-          <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-xs flex items-start gap-3.5">
+          <div className="bg-white p-4 rounded-2xl border border-gray-100 shadow-xs flex items-center gap-3.5">
             <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
               <ShieldCheck className="w-5 h-5" />
             </div>
             <div>
               <h3 className="font-extrabold text-sm sm:text-base text-gray-950">
-                Fresh & Made To Order
+                Fresh from Leyla’s Tuludimtu kitchen
               </h3>
-              <p className="text-xs sm:text-sm text-gray-600 font-medium mt-0.5 leading-relaxed">
-                Prepared hot and fresh from Leyla’s Tuludimtu kitchen daily.
-              </p>
             </div>
           </div>
 
-          <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-xs flex items-start gap-3.5">
+          <div className="bg-white p-4 rounded-2xl border border-gray-100 shadow-xs flex items-center gap-3.5">
             <div className="w-10 h-10 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center shrink-0">
               <Phone className="w-5 h-5" />
             </div>
             <div>
               <h3 className="font-extrabold text-sm sm:text-base text-gray-950">
-                Instant Support
+                Call or Telegram
               </h3>
               <p className="text-xs sm:text-sm text-gray-600 font-medium mt-0.5 leading-relaxed">
-                Call or Telegram us directly at{" "}
                 <a
                   href="tel:+251954724664"
                   className="font-bold text-amber-800 hover:underline"
@@ -573,6 +504,9 @@ export default function Home({ user: appUser }) {
             <p>
               © {new Date().getFullYear()} Fetan Delivery. Exclusively for AASTU Students.
             </p>
+            <Link to="/photo-credits" className="hover:text-amber-700 underline">
+              Photo credits
+            </Link>
             <a
               href="https://abdurazak.dev/"
               target="_blank"

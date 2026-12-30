@@ -1,5 +1,5 @@
 import { useLocation, Link, useNavigate } from "react-router-dom";
-import { Home, Utensils, ShoppingBag, Bike, User, LogIn } from "lucide-react";
+import { Home, ShoppingBag, Bike, User, LogIn } from "lucide-react";
 
 export default function MobileBottomNav({ user }) {
   const location = useLocation();
@@ -33,14 +33,7 @@ export default function MobileBottomNav({ user }) {
       label: "Home",
       icon: Home,
       path: "/",
-      isActive: pathname === "/",
-    },
-    {
-      id: "menu",
-      label: "Menu",
-      icon: Utensils,
-      path: "/menu",
-      isActive: pathname === "/menu",
+      isActive: pathname === "/" || pathname === "/menu",
     },
     {
       id: "order",
@@ -93,7 +86,7 @@ export default function MobileBottomNav({ user }) {
               <Link
                 key={item.id}
                 to={item.path}
-                className="relative -top-2 flex flex-col items-center group active:scale-90 transition-transform"
+                className="relative -mt-5 flex flex-col items-center group active:scale-90 transition-transform"
               >
                 <div
                   className={`w-12 h-12 rounded-2xl flex items-center justify-center shadow-lg transition-colors ${

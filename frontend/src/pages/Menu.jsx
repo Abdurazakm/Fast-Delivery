@@ -1,141 +1,34 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import {
-  ArrowRight,
-  Phone,
-  Clock,
-  Sparkles,
-  ShieldCheck,
-  Utensils,
-  MapPin,
-  X,
-  ExternalLink,
-  CheckCircle2,
-} from "lucide-react";
+import { X, ExternalLink } from "lucide-react";
 import API from "../api";
 import Toast from "./Toast";
 import { getSocket } from "../socket";
 import NotificationBell from "../components/NotificationBell";
 import Navbar from "../components/Navbar";
-
-const DEFAULT_ITEM_AVAILABILITY = {
-  ertib: true,
-  wrap: true,
-  fetira: true,
-  donut: true,
-  sambusa: true,
-  boiled_egg: true,
-};
-
-const MENU_ITEMS = [
-  {
-    id: "ertib",
-    name: "Ertib",
-    category: "mains",
-    badge: "Most Popular",
-    emoji: "🍲",
-    desc: "Famous Leyla recipe with crispy felafil & fresh bread. Highly customizable with extra ketchup and double felafil.",
-    pricePrefix: "From",
-    priceKey: "ertibNormalPrice",
-  },
-  {
-    id: "wrap",
-    name: "Wrap",
-    category: "mains",
-    badge: "Ertib with ቂጣ",
-    emoji: "🌯",
-    desc: "Your favorite Ertib made with ቂጣ instead of ዳቦ. Choose normal or special with all the same toppings and extras.",
-    pricePrefix: "From",
-    priceKey: "wrapNormalPrice",
-  },
-  {
-    id: "fetira",
-    name: "Fetira",
-    category: "mains",
-    badge: "Student Favorite",
-    emoji: "🥞",
-    desc: "Flaky layered golden flatbread served with fresh eggs & honey. Wholesome and filling for study sessions.",
-    pricePrefix: "From",
-    priceKey: "fetiraBasePrice",
-  },
-  {
-    id: "sambusa",
-    name: "Sambusa",
-    category: "snacks",
-    badge: "Crispy Snack",
-    emoji: "🥟",
-    desc: "Golden crispy pastry crust packed with savory spiced filling. Crunchy and hot on delivery.",
-    pricePrefix: "",
-    priceKey: "sambusaPrice",
-  },
-  {
-    id: "donut",
-    name: "Donut",
-    category: "snacks",
-    badge: "Sweet Treat",
-    emoji: "🍩",
-    desc: "Fresh, soft glazed sweet doughnuts sold in 1-pair (2 pcs) or 2-pair (4 pcs) packages.",
-    pricePrefix: "From",
-    priceKey: "donut1PairPackagePrice",
-  },
-  {
-    id: "boiled_egg",
-    name: "Boiled Egg",
-    category: "snacks",
-    badge: "Protein Boost",
-    emoji: "🥚",
-    desc: "Freshly boiled nutritious egg, perfect quick energy and protein add-on for your meals.",
-    pricePrefix: "",
-    priceKey: "boiledEggPrice",
-  },
-];
+import FoodCard from "../components/FoodCard";
+import { usePricing } from "../utils/usePricing";
+import {
+  buildDefaultItem,
+  DEFAULT_ITEM_AVAILABILITY,
+  FOOD_TYPE_LABELS,
+  FOOD_TYPES,
+  getItemUnitPrice,
+} from "../utils/orderItems";
 
 export default function Menu({ user: propUser, availability: propAvailability, serverOffsetMs: propOffset = 0 }) {
   const [user, setUser] = useState(propUser || null);
   const [message, setMessage] = useState("");
   const [serviceAvailable, setServiceAvailable] = useState(true);
   const [toast, setToast] = useState(null);
-  const [activeFilter, setActiveFilter] = useState("all");
   const navigate = useNavigate();
 
   const [serverOffsetMs, setServerOffsetMs] = useState(propOffset);
   const [formattedCutoff, setFormattedCutoff] = useState("");
   const [itemAvailability, setItemAvailability] = useState(DEFAULT_ITEM_AVAILABILITY);
-  const [pricing, setPricing] = useState(null);
-  const [loadingPricing, setLoadingPricing] = useState(true);
+  const pricing = usePricing();
 
   const roleLower = (user?.role || "").toLowerCase();
-
-  // Load pricing strictly from DB and listen for live updates
-  useEffect(() => {
-    let isMounted = true;
-    setLoadingPricing(true);
-    API.get("/orders/pricing")
-      .then((res) => {
-        if (isMounted && res.data) {
-          setPricing(res.data);
-        }
-      })
-      .catch((err) => {
-        console.error("Failed to load pricing from DB:", err);
-      })
-      .finally(() => {
-        if (isMounted) setLoadingPricing(false);
-      });
-
-    const socket = getSocket();
-    const handlePricingUpdated = (payload) => {
-      if (payload && isMounted) {
-        setPricing((prev) => ({ ...(prev || {}), ...payload }));
-      }
-    };
-    socket.on("pricing:updated", handlePricingUpdated);
-
-    return () => {
-      isMounted = false;
-      socket.off("pricing:updated", handlePricingUpdated);
-    };
-  }, []);
 
   // Fetch user if not provided in props
   useEffect(() => {
@@ -277,7 +170,7 @@ export default function Menu({ user: propUser, availability: propAvailability, s
   const handleOrderClick = (foodId) => {
     if (itemAvailability[foodId] === false && user?.role !== "admin") {
       setToast({
-        message: `⚠️ ${MENU_ITEMS.find((item) => item.id === foodId)?.name || "This item"} is currently sold out.`,
+        message: `⚠️ ${FOOD_TYPE_LABELS[foodId] || "This item"} is currently sold out.`,
         type: "error",
       });
       return;
@@ -305,11 +198,6 @@ export default function Menu({ user: propUser, availability: propAvailability, s
     setUser(null);
     setToast({ message: "Logged out successfully!", type: "success" });
   };
-
-  const filteredItems = MENU_ITEMS.filter((item) => {
-    if (activeFilter === "all") return true;
-    return item.category === activeFilter;
-  });
 
   return (
     <div className="min-h-screen bg-gray-50/70 text-gray-900 flex flex-col justify-between selection:bg-amber-100 selection:text-amber-900">
@@ -368,170 +256,25 @@ export default function Menu({ user: propUser, availability: propAvailability, s
           </div>
 
           <h1 className="text-2xl sm:text-4xl font-black text-gray-950 tracking-tight">
-            Today's Campus Menu
+            Today's menu
           </h1>
-
-          <p className="text-xs sm:text-base text-gray-600 font-medium max-w-md mx-auto leading-relaxed">
-            Freshly prepared food from Leyla's Tuludimtu kitchen. Tap any item to customize and place your dorm delivery order.
-          </p>
-
-          {/* Touch-Friendly Horizontal Swipeable Filter Pills */}
-          <div className="pt-2 flex items-center justify-start sm:justify-center gap-2 overflow-x-auto no-scrollbar py-1 px-1 -mx-4 sm:mx-0 px-4 sm:px-0">
-            <button
-              onClick={() => setActiveFilter("all")}
-              className={`px-4 py-2 rounded-full text-xs font-bold transition shrink-0 cursor-pointer active:scale-95 ${
-                activeFilter === "all"
-                  ? "bg-amber-500 text-white shadow-xs"
-                  : "bg-white text-gray-700 border border-gray-200 hover:bg-gray-50 active:bg-gray-100"
-              }`}
-            >
-              All Items ({MENU_ITEMS.length})
-            </button>
-            <button
-              onClick={() => setActiveFilter("mains")}
-              className={`px-4 py-2 rounded-full text-xs font-bold transition shrink-0 cursor-pointer active:scale-95 ${
-                activeFilter === "mains"
-                  ? "bg-amber-500 text-white shadow-xs"
-                  : "bg-white text-gray-700 border border-gray-200 hover:bg-gray-50 active:bg-gray-100"
-              }`}
-            >
-              Main Meals ({MENU_ITEMS.filter((item) => item.category === "mains").length})
-            </button>
-            <button
-              onClick={() => setActiveFilter("snacks")}
-              className={`px-4 py-2 rounded-full text-xs font-bold transition shrink-0 cursor-pointer active:scale-95 ${
-                activeFilter === "snacks"
-                  ? "bg-amber-500 text-white shadow-xs"
-                  : "bg-white text-gray-700 border border-gray-200 hover:bg-gray-50 active:bg-gray-100"
-              }`}
-            >
-              Snacks & Treats (3)
-            </button>
-          </div>
         </section>
 
-        {/* Menu Items Showcase Grid */}
-        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-6">
-          {filteredItems.map((item) => {
-            const isAvailable = itemAvailability[item.id] !== false;
-            const rawPrice = pricing ? pricing[item.priceKey] : null;
-            const price =
-              rawPrice !== undefined && rawPrice !== null ? rawPrice : null;
-
-            return (
-              <div
-                key={item.id}
-                onClick={() => isAvailable && handleOrderClick(item.id)}
-                className={`bg-white rounded-2xl sm:rounded-3xl border transition-all p-4 sm:p-5 flex flex-col justify-between group shadow-xs select-none ${
-                  isAvailable
-                    ? "border-gray-200 hover:border-amber-400 hover:shadow-lg hover:shadow-amber-100 hover:-translate-y-1 active:scale-[0.98] cursor-pointer"
-                    : "border-gray-200 opacity-60 bg-gray-50/50 cursor-not-allowed"
-                }`}
-              >
-                <div>
-                  {/* Top card row: Emoji + Badges */}
-                  <div className="flex items-start justify-between gap-2 mb-2.5 sm:mb-3">
-                    <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-amber-50 group-hover:bg-amber-100/80 text-3xl sm:text-4xl flex items-center justify-center transition-transform group-hover:scale-105 shadow-xs shrink-0">
-                      {item.emoji}
-                    </div>
-
-                    <div className="flex flex-col items-end gap-1.5">
-                      <span
-                        className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full shrink-0 ${
-                          isAvailable
-                            ? "bg-emerald-50 text-emerald-800 border border-emerald-300"
-                            : "bg-rose-50 text-rose-800 border border-rose-300"
-                        }`}
-                      >
-                        {isAvailable ? "Available" : "Sold Out"}
-                      </span>
-
-                      {item.badge && (
-                        <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-200">
-                          {item.badge}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Title & Description */}
-                  <h3 className="font-black text-base sm:text-lg text-gray-950 group-hover:text-amber-700 transition">
-                    {item.name}
-                  </h3>
-                  <p className="text-xs sm:text-sm text-gray-600 mt-1 leading-relaxed font-medium">
-                    {item.desc}
-                  </p>
-                </div>
-
-                {/* Bottom Row: Price & Action */}
-                <div className="mt-4 pt-3.5 border-t border-gray-100 flex items-center justify-between gap-3">
-                  <div>
-                    <span className="text-[10px] sm:text-[11px] font-semibold text-gray-500 block">
-                      Price
-                    </span>
-                    {price != null ? (
-                      <span className="text-base sm:text-lg font-black text-amber-950">
-                        {item.pricePrefix ? `${item.pricePrefix} ` : ""}
-                        {price}{" "}
-                        <span className="text-xs text-amber-800 font-bold">
-                          Birr
-                        </span>
-                      </span>
-                    ) : (
-                      <span className="inline-block h-6 w-20 bg-amber-100/70 animate-pulse rounded-md mt-1" />
-                    )}
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleOrderClick(item.id);
-                    }}
-                    disabled={!isAvailable && user?.role !== "admin"}
-                    className={`min-h-[44px] px-4 py-2 rounded-xl font-bold text-xs sm:text-sm transition-all flex items-center gap-1.5 cursor-pointer shadow-xs ${
-                      isAvailable || user?.role === "admin"
-                        ? "bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white shadow-amber-200/60 active:scale-95"
-                        : "bg-gray-100 text-gray-400 cursor-not-allowed border border-gray-200"
-                    }`}
-                  >
-                    <span>{isAvailable ? "Order Now" : "Sold Out"}</span>
-                    {isAvailable && <ArrowRight className="w-3.5 h-3.5" />}
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </section>
-
-        {/* Quick Order Banner */}
-        <section className="bg-linear-to-r from-amber-500 to-orange-600 rounded-3xl p-5 sm:p-8 text-white shadow-md flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="space-y-1 text-center sm:text-left">
-            <h3 className="text-base sm:text-xl font-black">
-              Ready to place your dorm delivery order?
-            </h3>
-            <p className="text-xs sm:text-sm text-amber-100 font-medium leading-relaxed">
-              Customize multiple items, select your dorm block, and track delivery in real time.
-            </p>
+        <section className="max-w-2xl mx-auto">
+          <div className="food-grid text-left">
+            {FOOD_TYPES.map((foodType) => (
+              <FoodCard
+                key={foodType}
+                foodType={foodType}
+                price={getItemUnitPrice(buildDefaultItem(foodType), pricing)}
+                soldOut={
+                  itemAvailability[foodType] === false && user?.role !== "admin"
+                }
+                closed={!serviceAvailable && user?.role !== "admin"}
+                onOpen={() => handleOrderClick(foodType)}
+              />
+            ))}
           </div>
-
-          <button
-            onClick={() => {
-              if (!serviceAvailable && user?.role !== "admin") {
-                setToast({
-                  message: "⚠️ Ordering is currently not available.",
-                  type: "error",
-                });
-                return;
-              }
-              navigate("/order");
-            }}
-            className="w-full sm:w-auto min-h-[48px] px-6 py-3 rounded-2xl bg-white text-gray-950 font-extrabold text-sm hover:bg-amber-50 transition shadow-xs active:scale-98 flex items-center justify-center gap-2 cursor-pointer shrink-0"
-          >
-            <Utensils className="w-4 h-4 text-amber-600" />
-            <span>Go to Order Form</span>
-            <ArrowRight className="w-4 h-4 text-amber-600" />
-          </button>
         </section>
       </main>
 
@@ -541,6 +284,9 @@ export default function Menu({ user: propUser, availability: propAvailability, s
           <p>
             © {new Date().getFullYear()} Fetan Delivery Service — Exclusively for AASTU Students.
           </p>
+          <Link to="/photo-credits" className="hover:text-amber-700 underline">
+            Photo credits
+          </Link>
           <a
             href="https://abdurazak.dev/"
             target="_blank"

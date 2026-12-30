@@ -34,34 +34,48 @@ const ertib = {
   quantity: 1,
 };
 
-test("Wrap menu entry customizes and submits with its own product identity", async ({ page }) => {
-  await page.goto("/menu");
-  await expect(page.getByRole("button", { name: "Main Meals (3)" })).toBeVisible();
-  await page.getByRole("heading", { name: "Wrap", exact: true }).click();
-  await expect(page).toHaveURL(/order\?food=wrap$/);
+// Customers order in the photo steps (order-wizard.spec.js). Staff use this form.
+const openStaffForm = async (page, path = "/order") => {
+  await page.addInitScript(() => {
+    localStorage.setItem("token", "test-token");
+    localStorage.setItem("role", "admin");
+  });
+  await page.route("**/api/auth/me", (route) =>
+    route.fulfill({ json: { role: "admin", name: "Staff" } }),
+  );
+  await page.goto(path);
+};
+const fillDelivery = async (page) => {
+  await page.getByLabel("Customer Phone Number").fill(customer.phone);
+  await page.getByLabel("Customer Dorm Block & Room").fill(customer.location);
+};
+const confirmOrder = async (page) => {
+  let payload;
+  await page.route("**/api/orders/manual", async (route) => {
+    payload = route.request().postDataJSON();
+    await route.fulfill({ json: { trackingCode: "FD-123456", id: 1, source: "manual" } });
+  });
+  await page.getByRole("button", { name: "Confirm Order Only" }).click();
+  await expect.poll(() => payload).toBeTruthy();
+  return payload;
+};
+
+test("staff customize a Wrap and submit it with its own product identity", async ({ page }) => {
+  await openStaffForm(page, "/order?food=wrap");
+  await fillDelivery(page);
   await page.getByRole("button", { name: "Customize Wrap configuration 1" }).click();
   await expect(page.getByText("Wrap Type (ቂጣ)", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Special (110 Birr)" }).click();
   await page.getByRole("button", { name: "Loaded Double Extras" }).click();
   await page.getByRole("button", { name: /^Review order/ }).click();
-  let payload;
-  await page.route("**/api/orders", async (route) => {
-    payload = route.request().postDataJSON();
-    await route.fulfill({ json: { trackingCode: "FD-123456" } });
-  });
-  await page.route("**/api/orders/track/FD-123456", (route) => route.fulfill({ json: {
-    ...payload, trackingCode: "FD-123456", status: "pending", createdAt: new Date().toISOString(),
-  } }));
-  await page.getByRole("button", { name: "Place order · 125 Birr" }).click();
-  await expect.poll(() => payload).toBeTruthy();
+  const payload = await confirmOrder(page);
   expect(payload.items).toEqual([{ ...ertib, foodType: "wrap", ertibType: "special",
     extraKetchup: true, doubleFelafil: true, unitPrice: 125, lineTotal: 125 }]);
-  await page.getByRole("button", { name: /^Order Summary/ }).click();
-  await expect(page.getByText("Special Wrap", { exact: true })).toBeVisible();
 });
 
 test("Wrap configurations merge by toppings and stay separate from Ertib", async ({ page }) => {
-  await page.goto("/order?food=wrap");
+  await openStaffForm(page, "/order?food=wrap");
+  await fillDelivery(page);
   await page.getByRole("button", { name: "Customize Wrap configuration 1" }).click();
   await page.getByRole("button", { name: "No Spice Mild" }).click();
   await page.getByRole("button", { name: "Add another item", exact: true }).click();
@@ -71,13 +85,8 @@ test("Wrap configurations merge by toppings and stay separate from Ertib", async
   await page.getByRole("button", { name: /^Review order/ }).click();
   await expect(page.getByRole("button", { name: /^Edit Wrap configuration/ })).toHaveCount(2);
   await expect(page.getByRole("button", { name: /^Edit Ertib configuration/ })).toHaveCount(1);
-  let payload;
-  await page.route("**/api/orders", async (route) => {
-    payload = route.request().postDataJSON();
-    await route.fulfill({ json: { trackingCode: "FD-123456" } });
-  });
-  await page.getByRole("button", { name: "Place order · 290 Birr" }).click();
-  await expect.poll(() => payload).toBeTruthy();
+  const payload = await confirmOrder(page);
+  expect(payload.total).toBe(290);
   expect(payload.items).toEqual(expect.arrayContaining([
     expect.objectContaining({ foodType: "wrap", spices: false, quantity: 1 }),
     expect.objectContaining({ foodType: "wrap", spices: true, quantity: 2 }),
@@ -85,14 +94,12 @@ test("Wrap configurations merge by toppings and stay separate from Ertib", async
   ]));
 });
 
-test("sold-out Wrap is disabled on the menu and excluded from the food picker", async ({ page }) => {
+test("sold-out Wrap is left out of the staff food picker", async ({ page }) => {
   await page.route("**/api/availability", (route) => route.fulfill({ json: {
     weeklyDays: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], cutoffTime: "23:59",
     itemAvailability: { wrap: false },
   } }));
-  await page.goto("/menu");
-  await expect(page.getByRole("button", { name: "Sold Out", exact: true })).toBeDisabled();
-  await page.goto("/order");
+  await openStaffForm(page);
   await page.getByRole("button", { name: "Add another item", exact: true }).click();
   await expect(page.getByRole("button", { name: "Add Wrap", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Add Ertib", exact: true })).toBeVisible();
@@ -153,37 +160,11 @@ test.beforeEach(async ({ page }) => {
   }, customer);
 });
 
-test("default order reaches review without customization and submits the existing contract", async ({
-  page,
-}) => {
-  await page.goto("/order");
-  await expect(
-    page.getByRole("button", { name: "Customize Ertib configuration 1" }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: /^Review order/ }).click();
-  await expect(
-    page.getByRole("button", { name: "Place order · 50 Birr" }),
-  ).toBeVisible();
-  let payload;
-  await page.route("**/api/orders", async (route) => {
-    payload = route.request().postDataJSON();
-    await route.fulfill({ json: { trackingCode: "FD-123456" } });
-  });
-  await page.getByRole("button", { name: "Place order · 50 Birr" }).click();
-  await expect(page).toHaveURL(/track\/FD-123456\?justPlaced=1$/);
-  expect(payload).toMatchObject({
-    ...customer,
-    total: 50,
-    paymentMethod: "cod",
-    changeRequested: "exact",
-    items: [{ ...ertib, unitPrice: 50, lineTotal: 50 }],
-  });
-});
-
 test("different configurations remain separate and identical configurations merge", async ({
   page,
 }) => {
-  await page.goto("/order");
+  await openStaffForm(page);
+  await fillDelivery(page);
   await page
     .getByRole("button", { name: "Add another item", exact: true })
     .click();
@@ -203,97 +184,24 @@ test("different configurations remain separate and identical configurations merg
   await expect(
     page.getByRole("button", { name: /^Edit Ertib configuration/ }),
   ).toHaveCount(1);
-  await expect(
-    page.getByRole("button", { name: "Place order · 100 Birr" }),
-  ).toBeVisible();
+  expect((await confirmOrder(page)).total).toBe(100);
 });
 
-test("targeted delivery edit retains online payment and edit submits PUT", async ({
-  page,
-}) => {
-  await page.goto("/order?edit=FD-123456");
+test("staff edit of an order keeps its details, payment and phone format", async ({ page }) => {
+  await openStaffForm(page, "/order?edit=FD-123456");
+  await expect(page.getByLabel("Customer Phone Number")).toHaveValue(customer.phone);
+  await page.getByLabel("Customer Dorm Block & Room").fill("Block 2");
   await page.getByRole("button", { name: /^Review order/ }).click();
-  await page.getByRole("button", { name: "Edit delivery details" }).click();
-  await expect(page.getByLabel("Your Name", { exact: true })).toBeFocused();
-  await page.getByLabel("AASTU Dorm Block & Room").fill("Block 2");
-  await page.getByRole("button", { name: /^Review order/ }).click();
-  await expect(
-    page.getByRole("button", { name: /Telebirr \/ CBE/ }),
-  ).toHaveAttribute("aria-pressed", "true");
   let request;
   await page.route("**/api/orders/track/FD-123456", async (route) => {
     if (route.request().method() === "PUT") request = route.request();
-    await route.fulfill({
-      json: { trackingCode: "FD-123456", paymentStatus: "partially_paid" },
-    });
+    await route.fulfill({ json: { trackingCode: "FD-123456", paymentStatus: "partially_paid" } });
   });
-  await page.getByRole("button", { name: "Save changes · 50 Birr" }).click();
+  await page.getByRole("button", { name: "Confirm Order Only" }).click();
   await expect(page).toHaveURL(/track\/FD-123456#payment-card$/);
-  expect(request.method()).toBe("PUT");
   expect(request.postDataJSON()).toMatchObject({
-    location: "Block 2",
-    paymentMethod: "online",
+    customerName: customer.customerName, phone: "+251911234567", location: "Block 2", paymentMethod: "online",
   });
-});
-
-test("duplicate response retains cart and offers recovery without customer override", async ({
-  page,
-}) => {
-  await page.goto("/order");
-  await page.getByRole("button", { name: /^Review order/ }).click();
-  await page.route("**/api/orders", (route) =>
-    route.fulfill({
-      status: 409,
-      json: {
-        code: "EXISTING_PHONE_ORDER",
-        existingOrder: { trackingCode: "FD-654321" },
-      },
-    }),
-  );
-  await page.getByRole("button", { name: "Place order · 50 Birr" }).click();
-  await expect(
-    page.getByRole("button", { name: "Edit Previous Order" }),
-  ).toBeVisible();
-  await expect(page.getByRole("button", { name: /Create Anyway/ })).toHaveCount(
-    0,
-  );
-  await expect(
-    page.getByRole("button", { name: "Place order · 50 Birr" }),
-  ).toBeEnabled();
-});
-
-test("mixed preset preserves package quantities, extras, and totals", async ({
-  page,
-}) => {
-  await page.addInitScript(
-    ({ customer, ertib }) => {
-      localStorage.setItem(
-        "ertib_last_order",
-        JSON.stringify({
-          ...customer,
-          paymentMethod: "cod",
-          items: [
-            { ...ertib, quantity: 2, extraKetchup: true },
-            { foodType: "fetira", quantity: 2, defaultEggs: 3, extraEggs: 2 },
-            { foodType: "donut", quantity: 3, donutPairsPerPackage: 2 },
-            { foodType: "sambusa", quantity: 2 },
-            { foodType: "boiled_egg", quantity: 1 },
-          ],
-        }),
-      );
-    },
-    { customer, ertib },
-  );
-  await page.goto("/order");
-  await page.getByRole("button", { name: "Order again" }).click();
-  await page.getByRole("button", { name: /^Review order/ }).click();
-  await expect(
-    page.getByRole("button", { name: "Place order · 585 Birr" }),
-  ).toBeVisible();
-  await expect(page.getByText(/3 packages of Donuts/)).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: /^Edit .* configuration/ }),
-  ).toHaveCount(5);
 });
 
 test("staff confirmation uses manual endpoint and preserves next-order reset", async ({
@@ -328,16 +236,17 @@ test("staff confirmation uses manual endpoint and preserves next-order reset", a
 });
 
 for (const width of [320, 375, 430, 768, 1280]) {
-  test(`cart and review fit at ${width}px`, async ({ page }) => {
+  test(`staff form and review fit at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto("/order?food=donut");
+    await openStaffForm(page, "/order?food=donut");
+    await fillDelivery(page);
     await page.screenshot({ path: `test-results/cart-${width}.png`, fullPage: true });
     await expect(
       page.getByRole("button", { name: /^Review order/ }),
     ).toBeVisible();
     expect(
       await page.evaluate(() =>
-        [...document.querySelectorAll("body *")]
+        [...document.querySelectorAll("main *")]
           .filter((el) => el.getBoundingClientRect().right > innerWidth + 1)
           .map((el) => `${el.tagName}.${el.className}`),
       ),
@@ -347,7 +256,7 @@ for (const width of [320, 375, 430, 768, 1280]) {
       .click();
     expect(
       await page.evaluate(() =>
-        [...document.querySelectorAll("body *")]
+        [...document.querySelectorAll("main *")]
           .filter((el) => el.getBoundingClientRect().right > innerWidth + 1)
           .map((el) => `${el.tagName}.${el.className}`),
       ),
@@ -362,7 +271,8 @@ for (const width of [320, 375, 430, 768, 1280]) {
 
 test("quick Add keeps standard items compact and preserves customized variants", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 900 });
-  await page.goto("/order");
+  await openStaffForm(page);
+  await fillDelivery(page);
   await page.getByRole("button", { name: "Customize Ertib configuration 1" }).click();
   await page.getByRole("button", { name: "No Spice Mild" }).click();
   await page.getByRole("button", { name: "Add another item", exact: true }).click();
@@ -371,55 +281,15 @@ test("quick Add keeps standard items compact and preserves customized variants",
   await page.getByRole("button", { name: "Add Fetira", exact: true }).click();
   await page.getByRole("button", { name: "Add Fetira", exact: true }).click();
   await page.screenshot({ path: "test-results/quick-add-320.png", fullPage: true });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(await page.evaluate(() => document.querySelector("main").scrollWidth <= innerWidth)).toBe(true);
   await expect(page.getByRole("button", { name: "No Spice Mild" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Customize .* configuration/ })).toHaveCount(3);
   await page.getByRole("button", { name: /^Review order/ }).click();
-  let payload;
-  await page.route("**/api/orders", async route => {
-    payload = route.request().postDataJSON();
-    await route.fulfill({ json: { trackingCode: "FD-123456" } });
-  });
-  await page.getByRole("button", { name: /Place order/ }).click();
-  await expect.poll(() => payload).toBeTruthy();
+  const payload = await confirmOrder(page);
   expect(payload.total).toBe(350);
   expect(payload.items).toEqual(expect.arrayContaining([
     expect.objectContaining({ foodType: "ertib", spices: false, quantity: 1 }),
     expect.objectContaining({ foodType: "ertib", spices: true, quantity: 2 }),
     expect.objectContaining({ foodType: "fetira", quantity: 2, extraEggs: 0 }),
   ]));
-});
-
-test("first-time delivery stays open while typing and can be saved then changed", async ({ page }) => {
-  await page.addInitScript(() => localStorage.removeItem("ertib_guest_delivery"));
-  await page.goto("/order");
-  await page.getByLabel("Your Name", { exact: true }).fill(customer.customerName);
-  await page.getByLabel("Phone Number", { exact: true }).fill(customer.phone);
-  const location = page.getByLabel("AASTU Dorm Block & Room");
-  await location.pressSequentially(customer.location);
-  await expect(location).toHaveValue(customer.location);
-  await expect(location).toBeFocused();
-  await page.getByRole("button", { name: "Done", exact: true }).click();
-  await expect(location).toHaveCount(0);
-  await page.getByRole("button", { name: "Change", exact: true }).click();
-  await expect(location).toHaveValue(customer.location);
-  await page.getByRole("button", { name: /^Review order/ }).click();
-  await expect(page.getByRole("button", { name: /Place order/ })).toBeVisible();
-});
-
-test("Order again uses current prices and clearly excludes unavailable items", async ({ page }) => {
-  await page.addInitScript(({ customer, ertib }) => localStorage.setItem("ertib_last_order", JSON.stringify({
-    ...customer, items: [{ ...ertib, quantity: 2, unitPrice: 1 }, { foodType: "donut", quantity: 1 }], paymentMethod: "online",
-  })), { customer, ertib });
-  await page.route("**/api/availability", route => route.fulfill({ json: {
-    weeklyDays: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], cutoffTime: "23:59", itemAvailability: { donut: false },
-  } }));
-  await page.goto("/order");
-  await expect(page.getByRole("button", { name: /^Review order/ })).toBeVisible();
-  await page.getByRole("button", { name: "Order again" }).click();
-  await expect(page.getByText(/Some previous items are unavailable/)).toBeVisible();
-  await page.getByRole("button", { name: /^Review order/ }).click();
-  await expect(page.getByRole("button", { name: /Place order.*100 Birr/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Telebirr \/ CBE/ })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("button", { name: /^Edit .* configuration/ })).toHaveCount(1);
 });

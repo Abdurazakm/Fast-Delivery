@@ -1,5 +1,9 @@
 import { test, expect } from "@playwright/test";
 
+// The arrow guide explained the old one-page form. Customers now order in photo
+// steps that need no guide, so nothing opens it any more.
+test.skip(true, "The order guide is switched off since the photo steps.");
+
 test.beforeEach(async ({ page }) => {
   await page.route("**/socket.io/**", (route) => route.abort());
   await page.route("**/api/**", async (route) => {

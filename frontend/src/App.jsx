@@ -12,6 +12,7 @@ import Login from "./pages/Login";
 import Register from "./pages/Register";
 import Home from "./pages/Home";
 import Menu from "./pages/Menu";
+import PhotoCredits from "./pages/PhotoCredits";
 import Profile from "./pages/Profile";
 import Orders from "./pages/Orders";
 import AdminDashboard from "./pages/admin/AdminDashboard";
@@ -742,6 +743,7 @@ function App() {
             />
           }
         />
+        <Route path="/photo-credits" element={<PhotoCredits user={user} />} />
         <Route
           path="/order"
           element={

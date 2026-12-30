@@ -4,7 +4,8 @@ import AddItemPicker from "../components/order/AddItemPicker";
 import "../order.css";
 import ItemCustomizer from "../components/order/ItemCustomizer";
 import DeliveryDetails from "../components/order/DeliveryDetails";
-import OrderGuide from "../components/order/OrderGuide";
+import OrderWizard from "../components/order/wizard/OrderWizard";
+import ExistingOrderDialog from "../components/order/wizard/ExistingOrderDialog";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -25,7 +26,6 @@ import {
   Banknote,
   Smartphone,
   Pencil,
-  Zap,
   Copy,
   Check,
   MessageSquare,
@@ -37,117 +37,53 @@ import API from "../api";
 import { getSocket } from "../socket";
 import Navbar from "../components/Navbar";
 import OrdersMenuWaitingCard from "../components/OrdersMenuWaitingCard";
+import {
+  addToItems,
+  areItemsSameSpec,
+  buildDefaultItem,
+  DEFAULT_CUSTOMER_NAME,
+  DEFAULT_ITEM_AVAILABILITY,
+  FETIRA_DEFAULT_EGGS,
+  FOOD_TYPE_LABELS,
+  FOOD_TYPES,
+  getItemUnitPrice,
+} from "../utils/orderItems";
+import { toServerPhone } from "../utils/customerDetails";
 
-const DEFAULT_CUSTOMER_NAME = "AASTU Student";
-const FETIRA_DEFAULT_EGGS = 3;
 const DONUT_PACKAGE_OPTIONS = [1, 2];
-const FOOD_TYPE_LABELS = {
-  ertib: "Ertib",
-  wrap: "Wrap",
-  fetira: "Fetira",
-  donut: "Donut",
-  sambusa: "Sambusa",
-  boiled_egg: "Boiled Egg",
+const BASKET_KEY = "ertib_basket";
+
+const readSaved = (storage, key) => {
+  try {
+    return JSON.parse(storage.getItem(key)) || null;
+  } catch {
+    return null;
+  }
 };
 
-const DEFAULT_ITEM_AVAILABILITY = {
-  ertib: true,
-  wrap: true,
-  fetira: true,
-  donut: true,
-  sambusa: true,
-  boiled_egg: true,
+/** The food a customer picked but has not ordered yet. */
+const readBasket = () => {
+  const basket = readSaved(sessionStorage, BASKET_KEY);
+  return Array.isArray(basket)
+    ? basket.filter((item) => FOOD_TYPES.includes(item?.foodType))
+    : [];
 };
 
-function buildDefaultItem(foodType = "ertib") {
-  if (foodType === "sambusa") {
-    return { foodType: "sambusa", quantity: 1 };
-  }
-
-  if (foodType === "boiled_egg") {
-    return { foodType: "boiled_egg", quantity: 1 };
-  }
-
-  if (foodType === "fetira") {
-    return {
-      foodType: "fetira",
-      quantity: 1,
-      defaultEggs: FETIRA_DEFAULT_EGGS,
-      extraEggs: 0,
-    };
-  }
-
-  if (foodType === "donut") {
-    return {
-      foodType: "donut",
-      quantity: 1,
-      donutPairsPerPackage: 1,
-    };
-  }
-
+/** Block and phone from the account, or else from the last order here. */
+const getSavedCustomer = (account) => {
+  const lastOrder = readSaved(localStorage, "ertib_last_order");
+  const guest = account ? null : readSaved(localStorage, "ertib_guest_delivery");
   return {
-    foodType: foodType === "wrap" ? "wrap" : "ertib",
-    ertibType: "normal",
-    Felafil: true,
-    ketchup: true,
-    spices: true,
-    extraKetchup: false,
-    doubleFelafil: false,
-    quantity: 1,
+    customerName: account?.name || guest?.customerName || "",
+    phone: account?.phone || guest?.phone || lastOrder?.phone || "",
+    location:
+      account?.location ||
+      account?.block ||
+      guest?.location ||
+      lastOrder?.location ||
+      "",
   };
-}
-
-function getDonutPackageUnitPrice(item, pricing) {
-  if (!pricing) return 0;
-  const pairs = Number(item?.donutPairsPerPackage) || 1;
-  if (pairs === 1) {
-    return (
-      Number(pricing.donut1PairPackagePrice) ||
-      (Number(pricing.donut2PairPackagePrice) || 0) / 2
-    );
-  }
-  if (pairs === 2) return Number(pricing.donut2PairPackagePrice) || 0;
-  if (pairs === 4) return Number(pricing.donut4PairPackagePrice) || 0;
-  if (pairs === 6) return Number(pricing.donut6PairPackagePrice) || 0;
-
-  const perPairRate =
-    Number(pricing.donut1PairPackagePrice) ||
-    (Number(pricing.donut2PairPackagePrice) || 0) / 2;
-  return Math.max(0, pairs * perPairRate);
-}
-
-export function areItemsSameSpec(a, b) {
-  if (!a || !b) return false;
-  if (a.foodType !== b.foodType) return false;
-
-  if (a.foodType === "ertib" || a.foodType === "wrap") {
-    return (
-      (a.ertibType || "normal") === (b.ertibType || "normal") &&
-      Boolean(a.Felafil !== false) === Boolean(b.Felafil !== false) &&
-      Boolean(a.ketchup !== false) === Boolean(b.ketchup !== false) &&
-      Boolean(a.spices !== false) === Boolean(b.spices !== false) &&
-      Boolean(a.extraKetchup) === Boolean(b.extraKetchup) &&
-      Boolean(a.doubleFelafil) === Boolean(b.doubleFelafil)
-    );
-  }
-
-  if (a.foodType === "fetira") {
-    return (Number(a.extraEggs) || 0) === (Number(b.extraEggs) || 0);
-  }
-
-  if (a.foodType === "donut") {
-    return (
-      (Number(a.donutPairsPerPackage) || 1) ===
-      (Number(b.donutPairsPerPackage) || 1)
-    );
-  }
-
-  if (a.foodType === "sambusa" || a.foodType === "boiled_egg") {
-    return true;
-  }
-
-  return true;
-}
+};
 
 // ==========================================
 // MESSAGE TEMPLATES (from AdminDashboard reference)
@@ -667,12 +603,21 @@ function OrderSuccessModal({
   );
 }
 
-export default function Order({ user: propUser } = {}) {
-  const [customer, setCustomer] = useState({
-    customerName: "",
-    phone: "",
-    location: "",
-  });
+/** Opening another order, or a new one, starts the page fresh. */
+export default function Order({ user }) {
+  const params = new URLSearchParams(useLocation().search);
+  const editCode = params.get("edit");
+  return (
+    <OrderPage
+      key={editCode || "new"}
+      user={user}
+      editCode={editCode}
+      addsBasket={params.get("add") === "basket"}
+    />
+  );
+}
+
+function OrderPage({ user: propUser, editCode: requestedEditCode, addsBasket }) {
   const [tracking, setTracking] = useState(null);
   const [orderSuccessModal, setOrderSuccessModal] = useState(null);
   const [user, setUser] = useState(null);
@@ -705,20 +650,28 @@ export default function Order({ user: propUser } = {}) {
     userRole,
   );
   const isEmployee = ["employ", "employee"].includes(userRole);
-  const [items, setItems] = useState(() => {
-    if (typeof window !== "undefined") {
-      const params = new URLSearchParams(window.location.search);
-      const foodQuery = params.get("food");
-      if (
-        foodQuery &&
-        ["ertib", "wrap", "sambusa", "boiled_egg", "fetira", "donut"].includes(
-          foodQuery,
-        )
-      ) {
-        return [buildDefaultItem(foodQuery)];
-      }
+  const editCode = isEmployee ? null : requestedEditCode;
+  const editMode = Boolean(editCode);
+  const [customer, setCustomer] = useState(() => {
+    const isSignedIn = Boolean(localStorage.getItem("token"));
+    if (isUserAdmin || editMode || (isSignedIn && !propUser)) {
+      return { customerName: "", phone: "", location: "" };
     }
-    return [buildDefaultItem("ertib")];
+    return getSavedCustomer(isSignedIn ? propUser : null);
+  });
+  // Wait for the account, so we never ask for a block it already has.
+  const [isProfileReady, setIsProfileReady] = useState(
+    () => !localStorage.getItem("token") || Boolean(propUser),
+  );
+  // A food photo tapped on Home or Menu: ?food=wrap
+  const [firstFood] = useState(() => {
+    const foodType = new URLSearchParams(window.location.search).get("food");
+    return FOOD_TYPES.includes(foodType) ? foodType : null;
+  });
+  const [items, setItems] = useState(() => {
+    if (isUserAdmin) return [buildDefaultItem(firstFood || undefined)];
+    if (editMode) return [];
+    return readBasket();
   });
 
   const [loading, setLoading] = useState(false);
@@ -726,12 +679,13 @@ export default function Order({ user: propUser } = {}) {
   const [message, setMessage] = useState("");
   const [pricing, setPricing] = useState(null);
   const [loadingPricing, setLoadingPricing] = useState(true);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [itemAvailability, setItemAvailability] = useState(
     DEFAULT_ITEM_AVAILABILITY,
   );
   const [reviewMode, setReviewMode] = useState(false);
-  const [editMode, setEditMode] = useState(false);
-  const [editCode, setEditCode] = useState(null);
+  // null | "loading" | "failed"
+  const [editLoad, setEditLoad] = useState(editMode ? "loading" : null);
   const [toast, setToast] = useState(null);
   const [duplicateOrderHint, setDuplicateOrderHint] = useState(null);
   const [paymentMethod, setPaymentMethod] = useState("cod"); // default to COD for campus convenience
@@ -740,41 +694,16 @@ export default function Order({ user: propUser } = {}) {
   const focusTarget = useRef(null);
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
-  const [lastOrderPreset, setLastOrderPreset] = useState(() => {
-    if (typeof window === "undefined") return null;
-    try {
-      const saved = localStorage.getItem("ertib_last_order");
-      return saved ? JSON.parse(saved) : null;
-    } catch {
-      return null;
-    }
-  });
+  const [lastOrderPreset] = useState(() =>
+    readSaved(localStorage, "ertib_last_order"),
+  );
 
-  const location = useLocation();
   const navigate = useNavigate();
 
   useEffect(() => {
     const fetchUser = async () => {
       const token = localStorage.getItem("token");
-      if (!token) {
-        // Guest user: restore previously used delivery details on this device
-        try {
-          const savedGuest = localStorage.getItem("ertib_guest_delivery");
-          if (savedGuest) {
-            const parsed = JSON.parse(savedGuest);
-            if (parsed && typeof parsed === "object") {
-              setCustomer((prev) => ({
-                customerName: parsed.customerName || prev.customerName,
-                phone: parsed.phone || prev.phone,
-                location: parsed.location || prev.location,
-              }));
-            }
-          }
-        } catch (e) {
-          console.error("Failed to parse saved guest delivery details:", e);
-        }
-        return;
-      }
+      if (!token) return;
       try {
         const res = await API.get("/auth/me", {
           headers: { Authorization: `Bearer ${token}` },
@@ -791,30 +720,73 @@ export default function Order({ user: propUser } = {}) {
           role === "employee" ||
           role === "supleyer";
         setUser(res.data);
-        if (!isAdminOrStaff) {
-          setCustomer({
-            customerName: res.data.name || "",
-            phone: res.data.phone || "",
-            location: res.data.location || res.data.block || "",
-          });
+        if (editMode) {
+          // The order being changed brings its own name, phone and place.
+          if (isAdminOrStaff) setIsEditingDelivery(true);
+        } else if (!isAdminOrStaff) {
+          // Fill only what is missing: they may have picked a block already.
+          const saved = getSavedCustomer(res.data);
+          setCustomer((prev) => ({
+            customerName: prev.customerName || saved.customerName,
+            phone: prev.phone || saved.phone,
+            location: prev.location || saved.location,
+          }));
         } else {
           // Admin creates orders for customers: prefill neutral default customer name, keep phone & block empty
-          setCustomer({
-            customerName: DEFAULT_CUSTOMER_NAME,
-            phone: "",
-            location: "",
-          });
+          // (unless they already started typing)
+          setCustomer((prev) =>
+            prev.phone || prev.location
+              ? prev
+              : {
+                  customerName: DEFAULT_CUSTOMER_NAME,
+                  phone: "",
+                  location: "",
+                },
+          );
+          setItems((prev) => (prev.length ? prev : [buildDefaultItem()]));
           setIsEditingDelivery(true);
         }
       } catch (err) {
         console.error("Failed to load user:", err);
+        if (isUserAdmin || editMode) return;
+        const saved = getSavedCustomer(null);
+        setCustomer((prev) => ({
+          customerName: prev.customerName || saved.customerName,
+          phone: prev.phone || saved.phone,
+          location: prev.location || saved.location,
+        }));
+      } finally {
+        setIsProfileReady(true);
       }
     };
     fetchUser();
-  }, []);
+  }, [editMode, isUserAdmin]);
+
+  // Keep a customer's basket if they look at another page and come back.
+  useEffect(() => {
+    if (isUserAdmin || editMode) return;
+    try {
+      sessionStorage.setItem(BASKET_KEY, JSON.stringify(items));
+    } catch (err) {
+      console.warn("Could not save the basket:", err);
+    }
+  }, [items, isUserAdmin, editMode]);
 
   useEffect(() => {
     let isMounted = true;
+    // Customers see a sold-out item marked in their basket instead.
+    const swapSoldOutItems = (avail) => {
+      if (!isUserAdmin) return;
+      setItems((prev) =>
+        prev.map((it) => {
+          if (avail[it.foodType] !== false) return it;
+          const firstAvail =
+            FOOD_TYPES.find((foodType) => avail[foodType] !== false) || "ertib";
+          return buildDefaultItem(firstAvail);
+        }),
+      );
+    };
+    setLoadingPricing(true);
     const fetchAvailabilityAndPricing = async () => {
       try {
         const [availRes, pricingRes] = await Promise.all([
@@ -829,18 +801,7 @@ export default function Order({ user: propUser } = {}) {
               ...DEFAULT_ITEM_AVAILABILITY,
               ...avail,
             });
-            setItems((prev) =>
-              prev.map((it) => {
-                if (avail[it.foodType] === false) {
-                  const firstAvail =
-                    Object.keys(DEFAULT_ITEM_AVAILABILITY).find(
-                      (f) => avail[f] !== false,
-                    ) || "ertib";
-                  return buildDefaultItem(firstAvail);
-                }
-                return it;
-              }),
-            );
+            swapSoldOutItems(avail);
           }
 
           if (pricingRes.data) {
@@ -864,18 +825,7 @@ export default function Order({ user: propUser } = {}) {
         ...DEFAULT_ITEM_AVAILABILITY,
         ...avail,
       });
-      setItems((prev) =>
-        prev.map((it) => {
-          if (avail[it.foodType] === false) {
-            const firstAvail =
-              Object.keys(DEFAULT_ITEM_AVAILABILITY).find(
-                (f) => avail[f] !== false,
-              ) || "ertib";
-            return buildDefaultItem(firstAvail);
-          }
-          return it;
-        }),
-      );
+      swapSoldOutItems(avail);
     };
 
     const handlePricingUpdated = (payload) => {
@@ -891,20 +841,18 @@ export default function Order({ user: propUser } = {}) {
       socket.off("availability:updated", handleAvailabilityUpdated);
       socket.off("pricing:updated", handlePricingUpdated);
     };
-  }, []);
+  }, [isUserAdmin, loadAttempt]);
 
-  // Check URL edit param
+  // Load the order being changed
   useEffect(() => {
-    const params = new URLSearchParams(location.search);
-    const code = params.get("edit");
-    if (!code || isEmployee) return;
-
-    setEditCode(code);
-    setEditMode(true);
+    if (!editCode) return;
+    let stopped = false;
+    setEditLoad("loading");
 
     const fetchOrderForEdit = async () => {
       try {
-        const res = await API.get(`/orders/track/${code}/edit`);
+        const res = await API.get(`/orders/track/${editCode}/edit`);
+        if (stopped) return;
         const order = res.data;
 
         setCustomer({
@@ -918,78 +866,50 @@ export default function Order({ user: propUser } = {}) {
         }
 
         if (order.items && order.items.length > 0) {
+          const orderItems = order.items.map((item) => ({
+            foodType: item.foodType || "ertib",
+            ertibType: item.ertibType || "normal",
+            Felafil: item.Felafil !== false,
+            ketchup: item.ketchup !== false,
+            spices: item.spices !== false,
+            extraKetchup: !!item.extraKetchup,
+            doubleFelafil: !!item.doubleFelafil,
+            quantity: item.quantity || 1,
+            defaultEggs:
+              item.foodType === "fetira"
+                ? Number(item.defaultEggs) || FETIRA_DEFAULT_EGGS
+                : undefined,
+            extraEggs:
+              item.foodType === "fetira"
+                ? Number(item.extraEggs) || 0
+                : undefined,
+            donutPairsPerPackage:
+              item.foodType === "donut"
+                ? Number(item.donutPairsPerPackage) || 1
+                : undefined,
+          }));
+          const newItems = addsBasket && !isUserAdmin ? readBasket() : [];
           setItems(
-            order.items.map((item) => ({
-              foodType: item.foodType || "ertib",
-              ertibType: item.ertibType || "normal",
-              Felafil: item.Felafil !== false,
-              ketchup: item.ketchup !== false,
-              spices: item.spices !== false,
-              extraKetchup: !!item.extraKetchup,
-              doubleFelafil: !!item.doubleFelafil,
-              quantity: item.quantity || 1,
-              defaultEggs:
-                item.foodType === "fetira"
-                  ? Number(item.defaultEggs) || FETIRA_DEFAULT_EGGS
-                  : undefined,
-              extraEggs:
-                item.foodType === "fetira"
-                  ? Number(item.extraEggs) || 0
-                  : undefined,
-              donutPairsPerPackage:
-                item.foodType === "donut"
-                  ? Number(item.donutPairsPerPackage) || 1
-                  : undefined,
-            })),
+            newItems.reduce((rows, item) => addToItems(rows, item), orderItems),
           );
         }
         setReviewMode(false);
+        setEditLoad(null);
       } catch (err) {
+        if (stopped) return;
         console.error("Failed to fetch order for edit:", err);
-        setMessage("Could not load order for editing.");
+        if (isUserAdmin) setMessage("Could not load order for editing.");
+        setEditLoad("failed");
       }
     };
 
     fetchOrderForEdit();
-  }, [location.search, isEmployee]);
+    return () => {
+      stopped = true;
+    };
+  }, [editCode, addsBasket, isUserAdmin, loadAttempt]);
 
-  const hasPrefilledDelivery = Boolean(
-    !isUserAdmin &&
-    customer.customerName?.trim() &&
-    customer.phone?.trim().length >= 9 &&
-    customer.location?.trim(),
-  );
-
-  const getUnitPrice = (item) => {
-    if (!item || !pricing) return 0;
-
-    if (item.foodType === "sambusa") {
-      return Number(pricing.sambusaPrice) || 0;
-    }
-
-    if (item.foodType === "boiled_egg") {
-      return Number(pricing.boiledEggPrice) || 0;
-    }
-
-    if (item.foodType === "fetira") {
-      const base = Number(pricing.fetiraBasePrice) || 0;
-      const extraEggs = Math.max(0, Number(item.extraEggs) || 0);
-      const extraEggPrice = Number(pricing.fetiraExtraEggPrice) || 0;
-      return base + extraEggs * extraEggPrice;
-    }
-
-    if (item.foodType === "donut") {
-      return getDonutPackageUnitPrice(item, pricing);
-    }
-
-    const prefix = item.foodType === "wrap" ? "wrap" : "ertib";
-    let base = Number(pricing[`${prefix}${item.ertibType === "special" ? "Special" : "Normal"}Price`]) || 0;
-
-    if (item.extraKetchup) base += Number(pricing.extraKetchupPrice) || 0;
-    if (item.doubleFelafil) base += Number(pricing.doubleFelafilPrice) || 0;
-
-    return base;
-  };
+  const getUnitPrice = (item) => getItemUnitPrice(item, pricing);
 
   const getBasePriceForFoodType = (foodType) => {
     if (!pricing) return null;
@@ -1012,20 +932,23 @@ export default function Order({ user: propUser } = {}) {
 
   const handleCustomerChange = (e) => {
     const { name, value } = e.target;
-    // Keep first-time entry open until the customer explicitly finishes.
     setIsEditingDelivery(true);
     if (fieldErrors[name]) {
       setFieldErrors((prev) => ({ ...prev, [name]: false }));
     }
-    setCustomer((prev) => {
-      const next = { ...prev, [name]: value };
-      if (!user) {
-        try {
-          localStorage.setItem("ertib_guest_delivery", JSON.stringify(next));
-        } catch {}
-      }
-      return next;
-    });
+    setCustomer((prev) => ({ ...prev, [name]: value }));
+  };
+
+  // The step-by-step screens send only what changed: a place or a phone.
+  const updateCustomer = (details) => {
+    const next = { ...customer, ...details };
+    setCustomer(next);
+    if (localStorage.getItem("token")) return;
+    try {
+      localStorage.setItem("ertib_guest_delivery", JSON.stringify(next));
+    } catch (err) {
+      console.warn("Could not save the delivery details:", err);
+    }
   };
 
   const handleItemChange = (index, e) => {
@@ -1327,12 +1250,13 @@ export default function Order({ user: propUser } = {}) {
     const total = itemList.reduce((sum, i) => sum + i.lineTotal, 0);
     const fcmToken = localStorage.getItem("fcm_token");
     const effectiveCustomerName =
-      (customer.customerName || "").trim() ||
-      (isUserAdmin ? DEFAULT_CUSTOMER_NAME : "Guest");
+      (customer.customerName || "").trim() || DEFAULT_CUSTOMER_NAME;
 
     const payload = {
       ...customer,
       customerName: effectiveCustomerName,
+      // The server tidies the phone of a new order, but not of a changed one.
+      ...(editMode ? { phone: toServerPhone(customer.phone) } : {}),
       items: itemList,
       total,
       paymentMethod,
@@ -1353,10 +1277,9 @@ export default function Order({ user: propUser } = {}) {
           headers,
         });
         const updated = res.data.order || res.data;
-        setMessage("Order updated successfully!");
+        if (isUserAdmin) setMessage("Order updated successfully!");
+        else sessionStorage.removeItem(BASKET_KEY);
 
-        setEditMode(false);
-        setEditCode(null);
         const targetUrl =
           updated.paymentStatus === "partially_paid" ||
           updated.paymentStatus === "unpaid"
@@ -1394,12 +1317,13 @@ export default function Order({ user: propUser } = {}) {
           throw new Error("Tracking code not returned by server.");
         }
 
-        setMessage("Order placed successfully!");
+        if (isStaffUser) setMessage("Order placed successfully!");
         const finalTrackingCode = orderData.trackingCode;
         const finalPhone = orderData.phone || customer.phone;
 
         // Only save to localStorage, bind device FCM token, and join socket rooms for regular customer devices
         if (!isStaffUser) {
+          sessionStorage.removeItem(BASKET_KEY);
           localStorage.setItem("last_order_tracking", finalTrackingCode);
           localStorage.setItem("last_order_phone", finalPhone);
           if (!user) {
@@ -1663,6 +1587,194 @@ export default function Order({ user: propUser } = {}) {
     0,
   );
 
+  const usualItems = editMode
+    ? []
+    : (lastOrderPreset?.items || []).filter((item) =>
+        FOOD_TYPES.includes(item?.foodType),
+      );
+
+  const loadUsual = () => {
+    const details = {
+      customerName: lastOrderPreset.customerName || customer.customerName,
+      phone: lastOrderPreset.phone || customer.phone,
+      location: lastOrderPreset.location || customer.location,
+    };
+    setItems(
+      usualItems
+        .filter((item) => itemAvailability[item.foodType] !== false)
+        .map((item) => ({ ...item })),
+    );
+    setCustomer(details);
+    if (lastOrderPreset.paymentMethod) {
+      setPaymentMethod(lastOrderPreset.paymentMethod);
+    }
+    return details;
+  };
+
+  const openExistingOrder = (path) => {
+    setDuplicateOrderHint(null);
+    navigate(`${path}${encodeURIComponent(duplicateOrderHint.trackingCode)}`);
+  };
+
+  // Staff only. Customers get ExistingOrderDialog.
+  const duplicateNotice = (
+    <AnimatePresence>
+      {duplicateOrderHint?.trackingCode && (
+        <motion.div
+          initial={{ opacity: 0, y: -24, scale: 0.96 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: -20, scale: 0.96 }}
+          transition={{ duration: 0.22, ease: "easeOut" }}
+          className="fixed top-4 inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:w-full sm:max-w-lg z-50 pointer-events-auto"
+        >
+          <div className="bg-white rounded-2xl border border-amber-300 shadow-2xl p-4 sm:p-5 text-gray-900 space-y-3.5 ring-1 ring-black/10">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center shrink-0 text-amber-700">
+                  <AlertCircle className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm sm:text-base text-gray-900 leading-tight">
+                    Active Order Already Exists
+                  </h3>
+                  <p className="text-xs sm:text-sm text-gray-600 mt-1 leading-relaxed">
+                    {isEmployee
+                      ? "A recent active order already exists for this phone number. View it to check whether another order is needed."
+                      : "A recent active order already exists for this phone number. Edit the previous order instead of creating a new one."}
+                  </p>
+                  <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gray-50 border border-gray-200 text-xs font-medium text-gray-700">
+                    <span>Existing Order:</span>
+                    <span className="font-mono font-bold text-gray-900">
+                      {duplicateOrderHint.trackingCode}
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDuplicateOrderHint(null)}
+                className="p-1.5 rounded-xl text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition shrink-0 cursor-pointer"
+                aria-label="Dismiss alert"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-gray-100">
+              {!isEmployee && (
+              <button
+                type="button"
+                onClick={() => {
+                  const code = duplicateOrderHint.trackingCode;
+                  setDuplicateOrderHint(null);
+                  navigate(`/order?edit=${encodeURIComponent(code)}`);
+                }}
+                className="flex-1 min-w-[150px] py-2.5 px-3.5 rounded-xl bg-gray-900 hover:bg-black active:scale-98 text-white font-bold text-xs sm:text-sm transition flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                <span>Edit Previous Order</span>
+              </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  const code = duplicateOrderHint.trackingCode;
+                  setDuplicateOrderHint(null);
+                  navigate(`/track/${encodeURIComponent(code)}`);
+                }}
+                className="py-2.5 px-3.5 rounded-xl bg-gray-100 hover:bg-gray-200 border border-gray-200 text-gray-800 font-semibold text-xs sm:text-sm transition flex items-center justify-center gap-1.5 cursor-pointer active:scale-98"
+              >
+                <span>View Order</span>
+              </button>
+
+              {isUserAdmin && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDuplicateOrderHint(null);
+                    handleConfirmOrder({ forceCreateDuplicate: true });
+                  }}
+                  disabled={loading}
+                  className="py-2.5 px-3.5 rounded-xl bg-rose-600 hover:bg-rose-700 active:scale-98 text-white font-bold text-xs transition cursor-pointer"
+                >
+                  {isEmployee ? "Create Another Order" : "Create Anyway (Admin)"}
+                </button>
+              )}
+            </div>
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+
+  if (!isUserAdmin) {
+    const isLoading =
+      loadingPricing || !isProfileReady || editLoad === "loading";
+    const hasFailed = !pricing || editLoad === "failed";
+
+    return (
+      <div className="order-page min-h-screen bg-white selection:bg-amber-100 selection:text-amber-900">
+        <Navbar user={user || propUser} />
+        <main>
+          {isLoading ? (
+            <div className="max-w-xl mx-auto p-4">
+              <OrdersMenuWaitingCard />
+            </div>
+          ) : hasFailed ? (
+            <div className="max-w-xl mx-auto p-4 pt-10 text-center" role="alert">
+              <h1 className="text-xl font-bold">
+                {editLoad === "failed"
+                  ? "Could not open this order"
+                  : "Could not load the menu"}
+              </h1>
+              <p className="mt-2 text-gray-700">
+                Check your internet connection.
+              </p>
+              <button
+                type="button"
+                onClick={() => setLoadAttempt((attempt) => attempt + 1)}
+                className="mt-4 px-6 py-3 rounded-2xl bg-amber-500 text-white font-bold cursor-pointer"
+              >
+                Try again
+              </button>
+            </div>
+          ) : (
+            <OrderWizard
+              items={items}
+              setItems={setItems}
+              customer={customer}
+              onCustomerChange={updateCustomer}
+              paymentMethod={paymentMethod}
+              setPaymentMethod={setPaymentMethod}
+              pricing={pricing}
+              itemAvailability={itemAvailability}
+              usualItems={usualItems}
+              onUsual={loadUsual}
+              firstFood={firstFood}
+              editCode={editCode}
+              addsBasket={editMode && addsBasket}
+              isSending={loading}
+              onSend={() => handleConfirmOrder()}
+              message={message}
+              setMessage={setMessage}
+            >
+              {duplicateOrderHint?.trackingCode && (
+                <ExistingOrderDialog
+                  code={duplicateOrderHint.trackingCode}
+                  onAdd={() => openExistingOrder("/order?add=basket&edit=")}
+                  onView={() => openExistingOrder("/track/")}
+                  onClose={() => setDuplicateOrderHint(null)}
+                />
+              )}
+            </OrderWizard>
+          )}
+        </main>
+      </div>
+    );
+  }
+
+  // Staff keep the one-page form.
   return (
     <div className="order-page min-h-screen bg-gray-50/70 text-gray-900 pb-20 selection:bg-amber-100 selection:text-amber-900">
       {/* Toast Notification */}
@@ -1698,95 +1810,7 @@ export default function Order({ user: propUser } = {}) {
         />
       )}
 
-      {/* Floating Duplicate Order Notification */}
-      <AnimatePresence>
-        {duplicateOrderHint?.trackingCode && (
-          <motion.div
-            initial={{ opacity: 0, y: -24, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -20, scale: 0.96 }}
-            transition={{ duration: 0.22, ease: "easeOut" }}
-            className="fixed top-4 inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:w-full sm:max-w-lg z-50 pointer-events-auto"
-          >
-            <div className="bg-white rounded-2xl border border-amber-300 shadow-2xl p-4 sm:p-5 text-gray-900 space-y-3.5 ring-1 ring-black/10">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center shrink-0 text-amber-700">
-                    <AlertCircle className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-sm sm:text-base text-gray-900 leading-tight">
-                      Active Order Already Exists
-                    </h3>
-                    <p className="text-xs sm:text-sm text-gray-600 mt-1 leading-relaxed">
-                      {isEmployee
-                        ? "A recent active order already exists for this phone number. View it to check whether another order is needed."
-                        : "A recent active order already exists for this phone number. Edit the previous order instead of creating a new one."}
-                    </p>
-                    <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gray-50 border border-gray-200 text-xs font-medium text-gray-700">
-                      <span>Existing Order:</span>
-                      <span className="font-mono font-bold text-gray-900">
-                        {duplicateOrderHint.trackingCode}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setDuplicateOrderHint(null)}
-                  className="p-1.5 rounded-xl text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition shrink-0 cursor-pointer"
-                  aria-label="Dismiss alert"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-gray-100">
-                {!isEmployee && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const code = duplicateOrderHint.trackingCode;
-                    setDuplicateOrderHint(null);
-                    navigate(`/order?edit=${encodeURIComponent(code)}`);
-                  }}
-                  className="flex-1 min-w-[150px] py-2.5 px-3.5 rounded-xl bg-gray-900 hover:bg-black active:scale-98 text-white font-bold text-xs sm:text-sm transition flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
-                >
-                  <Pencil className="w-3.5 h-3.5" />
-                  <span>Edit Previous Order</span>
-                </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    const code = duplicateOrderHint.trackingCode;
-                    setDuplicateOrderHint(null);
-                    navigate(`/track/${encodeURIComponent(code)}`);
-                  }}
-                  className="py-2.5 px-3.5 rounded-xl bg-gray-100 hover:bg-gray-200 border border-gray-200 text-gray-800 font-semibold text-xs sm:text-sm transition flex items-center justify-center gap-1.5 cursor-pointer active:scale-98"
-                >
-                  <span>View Order</span>
-                </button>
-
-                {isUserAdmin && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDuplicateOrderHint(null);
-                      handleConfirmOrder({ forceCreateDuplicate: true });
-                    }}
-                    disabled={loading}
-                    className="py-2.5 px-3.5 rounded-xl bg-rose-600 hover:bg-rose-700 active:scale-98 text-white font-bold text-xs transition cursor-pointer"
-                  >
-                    {isEmployee ? "Create Another Order" : "Create Anyway (Admin)"}
-                  </button>
-                )}
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {duplicateNotice}
 
       {/* Responsive Top Navbar */}
       <Navbar user={user} />
@@ -1857,13 +1881,6 @@ export default function Order({ user: propUser } = {}) {
           </ol>
         </header>
         {/* Admin Operational Mode Banner */}
-        {!isUserAdmin &&
-          !editMode &&
-          !new URLSearchParams(location.search).has("edit") &&
-          !reviewMode &&
-          !loadingPricing &&
-          pricing &&
-          items.length > 0 && <OrderGuide />}
         {isUserAdmin && (
           <div className="bg-blue-50/90 border border-blue-200 rounded-2xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -1903,80 +1920,6 @@ export default function Order({ user: propUser } = {}) {
             </div>
           </div>
         )}
-
-        {/* "The Usual" 1-Tap Quick Reorder Card (Customers Only) */}
-        {!isUserAdmin &&
-          !editMode &&
-          lastOrderPreset &&
-          lastOrderPreset.items?.length > 0 &&
-          !reviewMode && (
-            <div className="bg-white rounded-2xl p-4 border border-gray-200 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="min-w-0 space-y-0.5">
-                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-700">
-                  <Zap className="w-3.5 h-3.5 text-amber-600 fill-amber-500" />
-                  <span>Your last order</span>
-                </div>
-                <p className="font-bold text-sm text-gray-900 truncate">
-                  {lastOrderPreset.items
-                    .map((it) => describeItem(it))
-                    .join(", ")}
-                </p>
-                {lastOrderPreset.location && (
-                  <p className="text-xs text-gray-500 font-medium">
-                    Deliver to:{" "}
-                    <span className="text-gray-800 font-semibold">
-                      {lastOrderPreset.location}
-                    </span>{" "}
-                    ({lastOrderPreset.customerName || "You"})
-                  </p>
-                )}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  const availableItems = lastOrderPreset.items.filter(
-                    (item) => getSelectableFoodTypes().includes(item.foodType),
-                  );
-                  if (!availableItems.length) {
-                    setMessage("Your previous items are unavailable today. Choose from today's menu below.");
-                    setShowAddMenu(true);
-                    return;
-                  }
-                  setItems(availableItems.map((item) => ({ ...item })));
-                  const skipped = availableItems.length !== lastOrderPreset.items.length;
-                  setMessage(skipped ? "Some previous items are unavailable and were left out. Check your order and today's prices before confirming." : "Previous choices loaded at today's prices. Check your delivery details, then review your order.");
-                  if (
-                    lastOrderPreset.customerName ||
-                    lastOrderPreset.phone ||
-                    lastOrderPreset.location
-                  ) {
-                    setCustomer({
-                      customerName: lastOrderPreset.customerName || "",
-                      phone: lastOrderPreset.phone || "",
-                      location: lastOrderPreset.location || "",
-                    });
-                  }
-                  if (lastOrderPreset.paymentMethod) {
-                    setPaymentMethod(lastOrderPreset.paymentMethod);
-                  }
-                  setActiveItemIndex(null);
-                  setToast({
-                    type: "success",
-                    message: "Previous choices loaded. Review before placing your order.",
-                  });
-                  setIsEditingDelivery(false);
-                  setFieldErrors({});
-                  setShowAddMenu(false);
-                }}
-                disabled={loadingPricing || !pricing}
-                className="px-4 py-2 rounded-xl bg-gray-900 hover:bg-black active:scale-95 text-white font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer shrink-0 shadow-2xs disabled:opacity-50"
-              >
-                <Zap className="w-3.5 h-3.5" />
-                <span>Order again</span>
-              </button>
-            </div>
-          )}
 
         {/* Error / Status Alert */}
         {message && !reviewMode && (
@@ -2329,7 +2272,7 @@ export default function Order({ user: propUser } = {}) {
             </div>
 
             <DeliveryDetails
-              hasPrefilledDelivery={hasPrefilledDelivery}
+              hasPrefilledDelivery={false}
               isEditingDelivery={isEditingDelivery}
               isUserAdmin={isUserAdmin}
               customer={customer}
