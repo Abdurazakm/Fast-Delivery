@@ -132,6 +132,19 @@ async function findRecentActiveOrderByPhone(phone) {
   });
 }
 
+/**
+ * Whether the person ordering made this order. Nobody checks that a phone
+ * number is theirs, so only the account or the tracking code shows it.
+ */
+function isOwnOrder(order, { userId, body }) {
+  const codes = body.knownTrackingCodes;
+  return (
+    (Boolean(userId) && order.userId === userId) ||
+    // Only a few, so that nobody can send a long list of guesses.
+    (Array.isArray(codes) && codes.slice(0, 10).includes(order.trackingCode))
+  );
+}
+
 async function getCurrentItemAvailability() {
   const availability = await prisma.availability.findFirst();
   const { itemAvailability } = parseAvailabilityMetadata(
@@ -255,6 +268,18 @@ router.post(
         String(req.userRole || "").toLowerCase() === "admin";
       const canOverrideDuplicate = !!forceCreateDuplicate && isAdminRequester;
 
+      if (
+        existingRecentOrder &&
+        !isAdminRequester &&
+        !isOwnOrder(existingRecentOrder, req)
+      ) {
+        return res.status(409).json({
+          message:
+            "This phone number already has an order. Open it on the phone or account you ordered with, or use another phone number.",
+          code: "PHONE_HAS_ORDER",
+        });
+      }
+
       if (existingRecentOrder && !canOverrideDuplicate) {
         return res.status(409).json({
           message:
@@ -319,15 +344,8 @@ router.post(
         await prisma.deviceToken
           .upsert({
             where: { token: fcmToken },
-            update: {
-              userId: userId || undefined,
-              phone: normalizedPhone,
-            },
-            create: {
-              token: fcmToken,
-              userId: userId || null,
-              phone: normalizedPhone,
-            },
+            update: { userId, trackingCode },
+            create: { token: fcmToken, userId, trackingCode },
           })
           .catch((err) => console.warn("Failed to link FCM token:", err?.message));
       }
@@ -490,7 +508,8 @@ router.post("/manual", authMiddleware, adminOrEmployMiddleware, async (req, res)
         ? "pending_cash"
         : (req.body.paymentStatus || "unpaid");
 
-    // Look up if a registered customer exists with this phone number; never assign admin's userId
+    // Put the order in the customer's account; never in the admin's. Anyone can
+    // sign up with this number, so the account must have received food on it.
     let customerUserId = null;
     const existingCustomerUser = await prisma.user.findFirst({
       where: {
@@ -504,6 +523,9 @@ router.post("/manual", authMiddleware, adminOrEmployMiddleware, async (req, res)
               ]
             : []),
         ],
+        orders: {
+          some: { phone: normalizedPhone, source: "online", status: "delivered" },
+        },
       },
       select: { id: true },
     });

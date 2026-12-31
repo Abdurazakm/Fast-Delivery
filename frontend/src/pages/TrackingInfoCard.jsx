@@ -21,6 +21,7 @@ import API from "../api";
 import { motion, AnimatePresence } from "framer-motion";
 import PaymentInstructionsCard from "../components/PaymentInstructionsCard";
 import OrderNextStep from "../components/order/OrderNextStep";
+import { getDeliveryWindow } from "../utils/deliveryTime";
 
 // Toast component for instant feedback
 function Toast({ message, type = "success", onClose, duration = 3000 }) {
@@ -366,23 +367,6 @@ export default function TrackingInfoCard({
   const canEdit = canModifyOrders && isOrderActive && (isAdmin || isBeforeCutoff());
   const canCancel = canModifyOrders && isOrderActive && (isAdmin || isBeforeCutoff());
 
-  const getEstimatedDeliveryString = () => {
-    if (!cutoffTime) return null;
-    const [cHour, cMinute] = cutoffTime.split(":").map(Number);
-    if (Number.isNaN(cHour)) return null;
-
-    const formatHour = (h, m) => {
-      const ampm = h >= 12 ? "PM" : "AM";
-      const displayH = h % 12 || 12;
-      const displayM = m.toString().padStart(2, "0");
-      return `${displayH}:${displayM} ${ampm}`;
-    };
-
-    const startH = (cHour + 1) % 24;
-    const endH = (cHour + 2) % 24;
-    return `${formatHour(startH, cMinute || 0)} – ${formatHour(endH, cMinute || 0)}`;
-  };
-
   const handleCopyCode = async () => {
     if (!currentOrder.trackingCode) return;
     try {
@@ -433,7 +417,7 @@ export default function TrackingInfoCard({
     }
   };
 
-  const estimatedDelivery = getEstimatedDeliveryString();
+  const estimatedDelivery = getDeliveryWindow(cutoffTime);
   const HeroIcon = activeConfig.icon;
 
   return (

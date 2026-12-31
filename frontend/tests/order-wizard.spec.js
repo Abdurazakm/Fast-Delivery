@@ -31,7 +31,7 @@ const ertib = {
 };
 
 /** Fake server and saved data. `saved: null` is somebody's first visit. */
-async function setup(page, { saved = customer, lastOrder, basket, soldOut = [] } = {}) {
+async function setup(page, { saved = customer, lastOrder, basket, soldOut = [], cutoffTime = "23:59" } = {}) {
   await page.route("**/socket.io/**", (route) => route.abort());
   await page.route("**/api/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
@@ -39,7 +39,7 @@ async function setup(page, { saved = customer, lastOrder, basket, soldOut = [] }
     if (path.endsWith("/availability"))
       body = {
         weeklyDays: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
-        cutoffTime: "23:59",
+        cutoffTime,
         itemAvailability: Object.fromEntries(soldOut.map((food) => [food, false])),
       };
     if (path.endsWith("/server-time")) body = { serverTime: "2026-11-02T12:00:00Z" };
@@ -457,8 +457,8 @@ test("block, room, another place and phone can each be changed", async ({ page }
   await expect(button(page, /Block 14, Room 204/)).toBeVisible();
   await button(page, /Block 14, Room 204/).click();
   await button(page, "Block 7").click();
-  await expect(button(page, /^Block 7 Delivery included *Change$/)).toBeVisible();
-  await button(page, /^Block 7 Delivery included/).click();
+  await expect(button(page, /^Block 7 Arrives .* Delivery included *Change$/)).toBeVisible();
+  await button(page, /^Block 7 .*Delivery included/).click();
   await button(page, "Add room number").click();
   for (const digit of "31") await button(page, digit).click();
   await button(page, "Save").click();
@@ -537,6 +537,55 @@ test("new food can be added to an order that is already open", async ({ page }) 
   await expect(page).toHaveURL(/track\/FD-654321$/);
   expect(sent.items.map((item) => item.foodType)).toEqual(["ertib", "donut"]);
   expect(await page.evaluate(() => sessionStorage.getItem("ertib_basket"))).toBeNull();
+});
+
+test("a number that already has an order leads to another number, without showing that order", async ({ page }) => {
+  await setup(page, { basket: [{ foodType: "donut", quantity: 1, donutPairsPerPackage: 1 }] });
+  await page.goto("/order");
+  await button(page, /^Back to your order/).click();
+  await page.route("**/api/orders", (route) =>
+    route.fulfill({ status: 409, json: { code: "PHONE_HAS_ORDER", message: "Taken." } }));
+  await button(page, "Order · 20 Birr cash").click();
+  const dialog = page.getByRole("dialog", { name: "This number already has an order" });
+  await expect(dialog).toContainText("Is 0911 234 567 right?");
+  await expect(dialog.getByRole("link", { name: "Call us" })).toHaveAttribute("href", /^tel:\+251/);
+  // Closing it keeps the food.
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await button(page, "Order · 20 Birr cash").click();
+  await button(page, "Change phone number").click();
+  await expect(title(page)).toHaveText("Phone number");
+  await expect(dialog).toHaveCount(0);
+  for (const digit of "0911234568") await button(page, digit).click();
+  await expect(title(page)).toHaveText("Check your order");
+  const payload = await order(page, ["Order · 20 Birr cash"]);
+  expect(payload.phone).toBe("0911234568");
+});
+
+test("an order names the orders this phone knows, newest first", async ({ page }) => {
+  await setup(page);
+  await page.addInitScript(() => {
+    if (!localStorage.getItem("last_order_tracking")) localStorage.setItem("last_order_tracking", "FD-111111");
+  });
+  await page.route("**/api/orders/track/*", (route) =>
+    route.fulfill({ json: { ...customer, trackingCode: route.request().url().split("/").at(-1), status: "pending",
+      paymentMethod: "cod", paymentStatus: "pending_cash", total: 50, items: [ertib], statusHistory: [] } }));
+  await page.goto("/track/FD-222222"); // Such as a friend's link.
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("last_order_tracking"))).toBe("FD-222222");
+  await page.goto("/order");
+  const payload = await order(page, [...STANDARD_ERTIB, "Order · 50 Birr cash"]);
+  expect(payload.knownTrackingCodes).toEqual(["FD-222222", "FD-111111"]);
+  await page.goto("/order");
+  const next = await order(page, [...STANDARD_ERTIB, "Order · 50 Birr cash"]);
+  expect(next.knownTrackingCodes).toEqual(["FD-123456", "FD-222222", "FD-111111"]);
+});
+
+test("the time the food arrives is shown before ordering", async ({ page }) => {
+  await setup(page, { basket: [ertib], cutoffTime: "18:00" });
+  await page.clock.setFixedTime(new Date("2026-11-02T12:00:00Z"));
+  await page.goto("/order");
+  await button(page, /^Back to your order/).click();
+  await expect(button(page, /^Block 14, Room 204 Arrives 7:00 – 8:00 PM Delivery included/)).toBeVisible();
 });
 
 test("a failed order shows why and can be sent again", async ({ page }) => {

@@ -21,7 +21,7 @@ import API from "./api"; // Axios instance
 import AdminAvailability from "./pages/admin/AdminAvailability";
 import Toast from "./pages/Toast";
 import { getSocket } from "./socket";
-import { initPushNotifications } from "./pushNotifications";
+import { initPushNotifications, linkDevice } from "./pushNotifications";
 import { onMessageListener } from "./firebase";
 import {
   saveNotificationToCollection,
@@ -531,21 +531,12 @@ function App() {
     };
   }, [user?.id, user?.role]);
 
-  // Sync FCM token with user or phone whenever user changes
+  // Signing in or out changes whose news this phone gets.
   useEffect(() => {
     initPushNotifications()
-      .then(() => {
-        const fcmToken = localStorage.getItem("fcm_token");
-        if (fcmToken && (user?.phone || localStorage.getItem("last_order_phone"))) {
-          API.post("/notifications/register-token", {
-            token: fcmToken,
-            phone: user?.phone || localStorage.getItem("last_order_phone"),
-            trackingCode: localStorage.getItem("last_order_tracking"),
-          }).catch(() => {});
-        }
-      })
+      .then(({ enabled }) => enabled || linkDevice())
       .catch(() => {});
-  }, [user?.phone, user?.id]);
+  }, [user?.id]);
 
   function SeoManager() {
     const location = useLocation();

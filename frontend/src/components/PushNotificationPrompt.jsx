@@ -13,7 +13,6 @@ import {
   enablePushNotificationsNow,
 } from "../pushNotifications";
 import { maskTrackingCode } from "../notificationStore";
-import API from "../api";
 
 const DISMISS_KEY = "fcm_prompt_dismissed_until";
 const DISMISS_DAYS = 5;
@@ -75,16 +74,6 @@ export default function PushNotificationPrompt({
       await checkStatus();
 
       if (result?.enabled) {
-        // If an order is currently active, link this token with the order's phone & tracking code
-        const activePhone = order?.phone || localStorage.getItem("last_order_phone");
-        const activeTracking = order?.trackingCode || localStorage.getItem("last_order_tracking");
-        if (activePhone || activeTracking) {
-          await API.post("/notifications/register-token", {
-            token: result.token || localStorage.getItem("fcm_token"),
-            phone: activePhone,
-            trackingCode: activeTracking,
-          }).catch(() => {});
-        }
         if (onStatusChange) onStatusChange(true);
       } else if (result?.reason === "permission-denied" || Notification.permission === "denied") {
         setShowBlockedGuide(true);

@@ -1,6 +1,5 @@
 const { messaging } = require("../config/firebase");
 const prisma = require("../config/prisma");
-const { normalizePhone } = require("../utils/phone");
 
 function isPushEnabled() {
   return !!messaging;
@@ -159,65 +158,24 @@ async function sendPushNotificationToAll(notification) {
 }
 
 /**
- * Send notification ONLY to the customer device(s) that placed this specific order
+ * Send notification ONLY to the devices that follow this order or are signed in
+ * to the account that made it
  */
 async function sendNotificationForOrder(order, { title, body, data = {}, url }) {
-
-  if (!order) return { sent: 0, failed: 0, skipped: true };
+  if (!order?.trackingCode) return { sent: 0, failed: 0, skipped: true };
 
   try {
-    const whereConditions = [];
-
-    if (order.userId) {
-      whereConditions.push({ userId: Number(order.userId) });
-    }
-
-    if (order.phone) {
-      const rawPhone = String(order.phone).trim();
-      whereConditions.push({ phone: rawPhone });
-      const norm = normalizePhone(rawPhone);
-      if (norm) {
-        whereConditions.push({ phone: norm });
-        if (norm.startsWith("+251")) {
-          whereConditions.push({ phone: "0" + norm.slice(4) });
-          whereConditions.push({ phone: norm.slice(4) });
-        }
-      }
-    }
-
-    // Fallback: If order lacks userId, check if a registered user exists with this phone
-    if (!order.userId && order.phone) {
-      const norm = normalizePhone(order.phone);
-      if (norm) {
-        const linkedUser = await prisma.user.findFirst({
-          where: {
-            OR: [
-              { phone: String(order.phone).trim() },
-              { phone: norm },
-              ...(norm.startsWith("+251")
-                ? [{ phone: "0" + norm.slice(4) }, { phone: norm.slice(4) }]
-                : []),
-            ],
-          },
-          select: { id: true },
-        });
-        if (linkedUser?.id) {
-          whereConditions.push({ userId: linkedUser.id });
-        }
-      }
-    }
-
-    if (!whereConditions.length) {
-      return { sent: 0, failed: 0, skipped: true };
-    }
+    // Not by phone number: anyone can type in somebody else's.
+    const followers = [{ trackingCode: order.trackingCode }];
+    if (order.userId) followers.push({ userId: Number(order.userId) });
 
     const devices = await prisma.deviceToken.findMany({
-      where: { OR: whereConditions },
+      where: { OR: followers },
       select: { token: true },
     });
 
     if (!devices.length) {
-      console.log(`ℹ️ [Push] No FCM tokens linked to order #${order.id} (phone: ${order.phone}, user: ${order.userId})`);
+      console.log(`ℹ️ [Push] No FCM tokens linked to order #${order.id}`);
       return { sent: 0, failed: 0, skipped: false };
     }
     const tokens = devices.map((d) => d.token);

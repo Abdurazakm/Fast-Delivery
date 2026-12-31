@@ -10,13 +10,14 @@ import {
   RoomScreen,
 } from "./DetailsScreens";
 import BasketScreen from "./BasketScreen";
+import PhoneHasOrderDialog from "./PhoneHasOrderDialog";
 import { useStepHistory } from "./useStepHistory";
 import {
   addToItems,
   buildDefaultItem,
   replaceItem,
 } from "../../../utils/orderItems";
-import { isValidPhone } from "../../../utils/customerDetails";
+import { formatPhone, isValidPhone } from "../../../utils/customerDetails";
 import "./wizard.css";
 
 const FOOD = { screen: "food" };
@@ -49,11 +50,14 @@ export default function OrderWizard({
   onUsual,
   firstFood, // the food whose photo was tapped on another page
   editCode,
+  arrival, // when the food comes, such as "7:00 – 8:00 PM"
   addsBasket, // the food just picked is being added to the order in editCode
   isSending,
   onSend,
   message,
   setMessage,
+  phoneHasOrder,
+  onClosePhoneHasOrder,
   children,
 }) {
   const isAvailable = (foodType) => itemAvailability[foodType] !== false;
@@ -209,6 +213,7 @@ export default function OrderWizard({
         customer={customer}
         paymentMethod={paymentMethod}
         isEditing={Boolean(editCode)}
+        arrival={arrival}
         addsBasket={addsBasket}
         isSending={isSending}
         onChange={(index) => open(askAbout(items[index].foodType, index, items[index]))}
@@ -234,6 +239,16 @@ export default function OrderWizard({
       key={stepName}
     >
       {screens[step.screen]()}
+      {phoneHasOrder && (
+        <PhoneHasOrderDialog
+          phone={formatPhone(customer.phone)}
+          onChangePhone={() => {
+            onClosePhoneHasOrder();
+            open(PHONE);
+          }}
+          onClose={onClosePhoneHasOrder}
+        />
+      )}
       {children}
     </div>
   );

@@ -49,6 +49,8 @@ import {
   getItemUnitPrice,
 } from "../utils/orderItems";
 import { toServerPhone } from "../utils/customerDetails";
+import { getDeliveryWindow } from "../utils/deliveryTime";
+import { getOrderCodes, rememberOrderCode } from "../utils/orderCodes";
 
 const DONUT_PACKAGE_OPTIONS = [1, 2];
 const BASKET_KEY = "ertib_basket";
@@ -683,11 +685,13 @@ function OrderPage({ user: propUser, editCode: requestedEditCode, addsBasket }) 
   const [itemAvailability, setItemAvailability] = useState(
     DEFAULT_ITEM_AVAILABILITY,
   );
+  const [cutoffTime, setCutoffTime] = useState(null);
   const [reviewMode, setReviewMode] = useState(false);
   // null | "loading" | "failed"
   const [editLoad, setEditLoad] = useState(editMode ? "loading" : null);
   const [toast, setToast] = useState(null);
   const [duplicateOrderHint, setDuplicateOrderHint] = useState(null);
+  const [phoneHasOrder, setPhoneHasOrder] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState("cod"); // default to COD for campus convenience
   const [isEditingDelivery, setIsEditingDelivery] = useState(false);
   const [activeItemIndex, setActiveItemIndex] = useState(null);
@@ -795,6 +799,7 @@ function OrderPage({ user: propUser, editCode: requestedEditCode, addsBasket }) 
         ]);
 
         if (isMounted) {
+          setCutoffTime(availRes.data?.cutoffTime);
           if (availRes.data?.itemAvailability) {
             const avail = availRes.data.itemAvailability;
             setItemAvailability({
@@ -820,6 +825,7 @@ function OrderPage({ user: propUser, editCode: requestedEditCode, addsBasket }) 
     const socket = getSocket();
     const handleAvailabilityUpdated = (payload) => {
       if (!payload?.itemAvailability || !isMounted) return;
+      setCutoffTime(payload.cutoffTime);
       const avail = payload.itemAvailability;
       setItemAvailability({
         ...DEFAULT_ITEM_AVAILABILITY,
@@ -1256,7 +1262,9 @@ function OrderPage({ user: propUser, editCode: requestedEditCode, addsBasket }) 
       ...customer,
       customerName: effectiveCustomerName,
       // The server tidies the phone of a new order, but not of a changed one.
-      ...(editMode ? { phone: toServerPhone(customer.phone) } : {}),
+      ...(editMode
+        ? { phone: toServerPhone(customer.phone) }
+        : { knownTrackingCodes: getOrderCodes() }),
       items: itemList,
       total,
       paymentMethod,
@@ -1321,11 +1329,10 @@ function OrderPage({ user: propUser, editCode: requestedEditCode, addsBasket }) 
         const finalTrackingCode = orderData.trackingCode;
         const finalPhone = orderData.phone || customer.phone;
 
-        // Only save to localStorage, bind device FCM token, and join socket rooms for regular customer devices
+        // Only save to localStorage and join socket rooms for regular customer devices
         if (!isStaffUser) {
           sessionStorage.removeItem(BASKET_KEY);
-          localStorage.setItem("last_order_tracking", finalTrackingCode);
-          localStorage.setItem("last_order_phone", finalPhone);
+          rememberOrderCode(finalTrackingCode);
           if (!user) {
             try {
               localStorage.setItem(
@@ -1355,15 +1362,6 @@ function OrderPage({ user: propUser, editCode: requestedEditCode, addsBasket }) 
           const socket = getSocket();
           if (socket) {
             socket.emit("join-order", finalTrackingCode);
-          }
-
-          const currentFcmToken = localStorage.getItem("fcm_token");
-          if (currentFcmToken) {
-            API.post("/notifications/register-token", {
-              token: currentFcmToken,
-              phone: finalPhone,
-              trackingCode: finalTrackingCode,
-            }).catch(() => {});
           }
         }
 
@@ -1484,6 +1482,8 @@ function OrderPage({ user: propUser, editCode: requestedEditCode, addsBasket }) 
       ) {
         setDuplicateOrderHint(duplicatePayload.existingOrder || null);
         setMessage("");
+      } else if (duplicatePayload?.code === "PHONE_HAS_ORDER") {
+        setPhoneHasOrder(true);
       } else if (err.isAxiosError && !err.response) {
         setMessage("No connection. Check your internet and try again.");
       } else if (err.response?.status >= 500) {
@@ -1755,12 +1755,15 @@ function OrderPage({ user: propUser, editCode: requestedEditCode, addsBasket }) 
               usualItems={usualItems}
               onUsual={loadUsual}
               firstFood={firstFood}
+              arrival={getDeliveryWindow(cutoffTime)}
               editCode={editCode}
               addsBasket={editMode && addsBasket}
               isSending={loading}
               onSend={() => handleConfirmOrder()}
               message={message}
               setMessage={setMessage}
+              phoneHasOrder={phoneHasOrder}
+              onClosePhoneHasOrder={() => setPhoneHasOrder(false)}
             >
               {duplicateOrderHint?.trackingCode && (
                 <ExistingOrderDialog

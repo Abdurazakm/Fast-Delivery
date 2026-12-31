@@ -19,7 +19,7 @@ const prices = Object.fromEntries([
 async function setup(page, { role = 'user', orders = [], signIn = 'ok' } = {}) {
   const state = {
     orders, signIn, role, writes: [], push: () => {}, disconnect: () => {},
-    inStaffRoom: false, live: [], orderRooms: new Set(),
+    inStaffRoom: false, live: [], orderRooms: new Set(), links: [],
   };
   await page.routeWebSocket(/socket\.io/, ws => {
     ws.send('0{"sid":"a","upgrades":[],"pingInterval":25000,"pingTimeout":60000,"maxPayload":1000000}');
@@ -40,6 +40,9 @@ async function setup(page, { role = 'user', orders = [], signIn = 'ok' } = {}) {
     const request = route.request();
     const path = new URL(request.url()).pathname.replace(/^\/api/, '');
     if (request.method() !== 'GET') state.writes.push([request.method(), path, request.postDataJSON()]);
+    if (path === '/notifications/register-token') {
+      state.links.push([request.headers().authorization || null, request.postDataJSON()]);
+    }
     let json = {};
     if (path === '/auth/me') {
       if (state.signIn === 'offline') return route.abort();
@@ -164,6 +167,31 @@ test('a guest keeps hearing about their order on other pages', async ({ page }) 
   await expect.poll(() => [...state.orderRooms], { timeout: 15000 }).toEqual(['FD-100001']);
   // A phone number proves nothing, so the site no longer asks with it.
   expect(state.live.filter(([name]) => name.endsWith('-phone'))).toEqual([]);
+});
+
+test('a phone follows an account only while signed in, and never a phone number', async ({ page }) => {
+  const state = await setup(page, { role: null, orders: [order(1, 'pending', { paymentMethod: 'cod' })] });
+  state.role = 'user';
+  await page.addInitScript(() => localStorage.setItem('fcm_token', 'this-phone'));
+  const lastLink = () => state.links.at(-1);
+  await page.goto('/track/FD-100001');
+  await expect.poll(lastLink).toEqual([null, { token: 'this-phone', trackingCode: 'FD-100001' }]);
+  await page.goto('/login');
+  await page.getByPlaceholder('09... or 07...').fill('0911234567');
+  await page.getByPlaceholder('Enter your password').fill('local-test-only');
+  await page.locator('form button[type="submit"]').click();
+  await expect.poll(lastLink).toEqual(['Bearer fresh-login', { token: 'this-phone', trackingCode: 'FD-100001' }]);
+  await page.goto('/profile');
+  await page.getByRole('button', { name: 'Security & Password' }).filter({ visible: true }).click();
+  await page.getByRole('button', { name: 'Log Out' }).click();
+  await expect.poll(() => lastLink()[0]).toBeNull();
+  expect(JSON.stringify(state.links)).not.toContain('"phone"');
+});
+test('the sign-in page says when food really arrives', async ({ page }) => {
+  await setup(page, { role: null });
+  await page.goto('/login');
+  await expect(page.getByText('Food arrives 1 to 2 hours after ordering closes.')).toBeVisible();
+  await expect(page.getByText(/minute/i)).toHaveCount(0);
 });
 
 test('changing all orders asks first and leaves finished orders alone', async ({ page }) => {

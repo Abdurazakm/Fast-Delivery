@@ -106,7 +106,8 @@ model DeviceToken {
   id        Int      @id @default(autoincrement())
   token     String   @unique
   userId    Int?
-  phone     String?
+  trackingCode String? // the order this phone follows
+  phone     String? // no longer used: anyone can type in a phone number
   user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

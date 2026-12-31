@@ -4,6 +4,8 @@ import API from "../api";
 import TrackingInfoCard from "./TrackingInfoCard";
 import { ArrowLeft, Check, Share2, Sparkles } from "lucide-react";
 import { getSocket } from "../socket";
+import { linkDevice } from "../pushNotifications";
+import { rememberOrderCode } from "../utils/orderCodes";
 import PushNotificationPrompt from "../components/PushNotificationPrompt";
 import PageLoader from "../components/PageLoader";
 
@@ -23,18 +25,8 @@ export default function TrackOrder() {
         const orderData = res.data;
         setOrder(orderData);
         if (orderData?.trackingCode) {
-          localStorage.setItem("last_order_tracking", orderData.trackingCode);
-        }
-        if (orderData?.phone) {
-          localStorage.setItem("last_order_phone", orderData.phone);
-        }
-        const fcmToken = localStorage.getItem("fcm_token");
-        if (fcmToken && orderData?.phone) {
-          API.post("/notifications/register-token", {
-            token: fcmToken,
-            phone: orderData.phone,
-            trackingCode: orderData.trackingCode,
-          }).catch(() => {});
+          rememberOrderCode(orderData.trackingCode);
+          linkDevice().catch(() => {});
         }
       } catch (err) {
         console.error("Tracking fetch error:", err);

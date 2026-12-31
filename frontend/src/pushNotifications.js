@@ -1,6 +1,20 @@
 import API from "./api";
 import { requestFirebaseToken } from "./firebase";
 
+/**
+ * Tells the server what this phone gets news about: the signed-in account, if
+ * any, and the last order made or opened here.
+ */
+export async function linkDevice() {
+  const token = localStorage.getItem("fcm_token");
+  if (!token) return;
+  const trackingCode = localStorage.getItem("last_order_tracking");
+  await API.post("/notifications/register-token", {
+    token,
+    ...(trackingCode ? { trackingCode } : {}),
+  });
+}
+
 export async function initPushNotifications() {
   if (typeof window === "undefined" || !("serviceWorker" in navigator) || !("Notification" in window)) {
     return { enabled: false, reason: "unsupported" };
@@ -13,16 +27,8 @@ export async function initPushNotifications() {
       return { enabled: false, reason: error || "permission-denied" };
     }
 
-    // Save token to backend database with known phone or tracking code
-    const phone = localStorage.getItem("last_order_phone") || undefined;
-    const trackingCode = localStorage.getItem("last_order_tracking") || undefined;
-    await API.post("/notifications/register-token", {
-      token,
-      ...(phone ? { phone } : {}),
-      ...(trackingCode ? { trackingCode } : {}),
-    });
-
     localStorage.setItem("fcm_token", token);
+    await linkDevice();
     return { enabled: true, token };
   } catch (err) {
     console.error("Failed to enable push notifications:", err);

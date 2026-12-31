@@ -34,6 +34,15 @@ npx prisma generate
 
 The Wrap pricing migration copies existing Ertib prices and costs once to preserve current behavior. Set the actual Wrap amounts in admin afterward; future Ertib pricing changes do not change Wrap pricing.
 
+**Whose order is it**
+
+Nobody checks that a phone number belongs to the person who types it in: SMS codes need a business licence. So a phone number alone never opens an order or brings its notifications. These do:
+
+- the account that made the order
+- its tracking code, which the phone that made or opened the order remembers
+
+An order that staff enter joins the account with the same number only after that account has received an online order on it. Going live needs the `20261231000100_add_device_tracking_code` migration first, then the website, then the server.
+
 **When the installed app cannot start**
 
 - `frontend/index.html` holds a small ES5 script that watches startup. If the app code fails to download, it reloads once and then shows a message with a Reload button. Browsers too old to run the app are told to update.

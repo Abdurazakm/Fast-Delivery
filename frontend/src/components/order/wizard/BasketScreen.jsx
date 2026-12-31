@@ -84,6 +84,7 @@ export default function BasketScreen({
   customer,
   paymentMethod,
   isEditing,
+  arrival,
   addsBasket,
   isSending,
   onChange,
@@ -133,6 +134,7 @@ export default function BasketScreen({
       <div className="ow-card ow-details">
         <Detail icon={MapPin} note="Delivery included" onClick={onPlace}>
           {customer.location}
+          {arrival && <em> Arrives {arrival}</em>}
         </Detail>
       </div>
       <ul className="ow-card">

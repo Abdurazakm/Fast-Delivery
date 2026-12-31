@@ -1,11 +1,10 @@
 const express = require("express");
-const jwt = require("jsonwebtoken");
 const prisma = require("../config/prisma");
-const { normalizePhone } = require("../utils/phone");
 const {
   authMiddleware,
   adminMiddleware,
 } = require("../middlewares/authMiddleware");
+const { getUserIdMiddleware } = require("../middlewares/getUserIdMiddleware");
 const {
   isPushEnabled,
   sendNotificationToTokens,
@@ -13,22 +12,6 @@ const {
 } = require("../services/pushNotificationService");
 
 const router = express.Router();
-
-function getOptionalUserId(req) {
-  const authHeader = req.headers.authorization || "";
-  const token = authHeader.startsWith("Bearer ")
-    ? authHeader.slice(7).trim()
-    : null;
-
-  if (!token) return null;
-
-  try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    return decoded?.id ? Number(decoded.id) : null;
-  } catch (err) {
-    return null;
-  }
-}
 
 /**
  * Check if push notifications are configured & enabled
@@ -38,55 +21,33 @@ router.get("/status", (req, res) => {
 });
 
 /**
- * Register or update an FCM device token
+ * Choose what a phone gets news about: the signed-in account and one order.
+ * Not a phone number, because anyone can type in somebody else's.
  */
-router.post("/register-token", async (req, res) => {
+router.post("/register-token", getUserIdMiddleware, async (req, res) => {
   try {
-    const { token, phone, trackingCode } = req.body || {};
+    const { token, trackingCode } = req.body || {};
 
     if (!token || typeof token !== "string") {
       return res.status(400).json({ message: "Valid device token is required." });
     }
 
-    let userId = getOptionalUserId(req);
-    let normalizedPhone = phone ? normalizePhone(phone) : null;
+    const order =
+      trackingCode && typeof trackingCode === "string"
+        ? await prisma.order.findFirst({
+            where: { trackingCode },
+            select: { trackingCode: true },
+          })
+        : null;
 
-    if (trackingCode) {
-      const order = await prisma.order.findFirst({
-        where: { trackingCode },
-        select: { phone: true, userId: true },
-      });
-      if (order) {
-        if (!normalizedPhone && order.phone) {
-          normalizedPhone = normalizePhone(order.phone);
-        }
-        if (!userId && order.userId) {
-          userId = order.userId;
-        }
-      }
-    }
-
-    if (!normalizedPhone && userId) {
-      const user = await prisma.user.findUnique({
-        where: { id: userId },
-        select: { phone: true },
-      });
-      if (user?.phone) {
-        normalizedPhone = normalizePhone(user.phone);
-      }
-    }
-
+    const follows = {
+      userId: req.userId, // null after signing out
+      ...(order ? { trackingCode: order.trackingCode } : {}),
+    };
     await prisma.deviceToken.upsert({
       where: { token },
-      update: {
-        ...(userId ? { userId } : {}),
-        ...(normalizedPhone ? { phone: normalizedPhone } : {}),
-      },
-      create: {
-        token,
-        userId: userId || null,
-        phone: normalizedPhone || null,
-      },
+      update: follows,
+      create: { token, ...follows },
     });
 
     return res.json({ success: true, message: "Token registered successfully." });
@@ -95,7 +56,6 @@ router.post("/register-token", async (req, res) => {
     return res.status(500).json({ message: "Failed to register push token." });
   }
 });
-
 
 /**
  * Remove an FCM device token (e.g. on logout or user disabled notifications)

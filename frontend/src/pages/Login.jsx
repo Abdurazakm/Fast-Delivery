@@ -11,6 +11,7 @@ import {
   ArrowLeft,
   Utensils,
   ShieldCheck,
+  Clock,
   Zap,
   MapPin,
   Sparkles,
@@ -48,15 +49,6 @@ export default function Login({ onLoginSuccess }) {
       localStorage.setItem("token", token);
       localStorage.setItem("role", role);
       localStorage.setItem("name", name);
-
-      const fcmToken = localStorage.getItem("fcm_token");
-      if (fcmToken) {
-        API.post(
-          "/notifications/register-token",
-          { token: fcmToken, phone: user.phone },
-          { headers: { Authorization: `Bearer ${token}` } }
-        ).catch(() => {});
-      }
 
       if (typeof onLoginSuccess === "function") {
         onLoginSuccess(user);
@@ -111,11 +103,11 @@ export default function Login({ onLoginSuccess }) {
             <div className="space-y-3 pt-2">
               <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-white border border-gray-200/80 shadow-xs">
                 <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
-                  <Zap className="w-5 h-5" />
+                  <Clock className="w-5 h-5" />
                 </div>
                 <div>
-                  <h4 className="text-xs font-black text-gray-950">Fast 15-Minute Delivery</h4>
-                  <p className="text-[11px] text-gray-500 font-medium">Dedicated campus riders stationed directly at dorm clusters.</p>
+                  <h4 className="text-xs font-black text-gray-950">Delivered to Your Dorm</h4>
+                  <p className="text-[11px] text-gray-500 font-medium">Food arrives 1 to 2 hours after ordering closes.</p>
                 </div>
               </div>
 
