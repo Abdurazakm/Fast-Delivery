@@ -135,7 +135,7 @@ export default function Home({ user: appUser }) {
     const h12 = hour % 12 || 12;
     const ampm = hour >= 12 ? "PM" : "AM";
     const paddedMin = minute.toString().padStart(2, "0");
-    return `${h12}:${paddedMin} ${ampm} EAT`;
+    return `${h12}:${paddedMin} ${ampm}`;
   };
 
   const getEATNowParts = (referenceDate = new Date()) => {
@@ -210,7 +210,7 @@ export default function Home({ user: appUser }) {
       setServiceAvailable(false);
       setMessage(
         <span>
-          ⏰ Ordering for today has ended (cutoff was {cutoffFormatted}).
+          ⏰ Closed for today. Orders stop at {cutoffFormatted}.
         </span>,
       );
     } else {
@@ -323,7 +323,7 @@ export default function Home({ user: appUser }) {
             />
             {serviceAvailable ? (
               <span className="font-bold text-gray-800">
-                Accepting Orders • Cutoff:{" "}
+                Open now • Order before{" "}
                 <strong className="text-amber-800 font-extrabold">
                   {formattedCutoff || "6:00 PM"}
                 </strong>

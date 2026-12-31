@@ -32,23 +32,23 @@ export default function FoodCard({
           decoding="async"
         />
         {count > 0 && <span className="food-card-count">{count}</span>}
+      </span>
+      <span className="food-card-caption">
+        <span className="food-card-name">
+          {name}
+          {foodType === "wrap" && <small lang="am"> ቂጣ</small>}
+          {soldOut ? (
+            <span className="food-card-price is-sold-out">Sold out</span>
+          ) : price ? (
+            <span className="food-card-price">{price} Birr</span>
+          ) : (
+            <span className="food-card-price is-loading" />
+          )}
+        </span>
         {!soldOut && !closed && (
           <span className="food-card-plus">
             <Plus />
           </span>
-        )}
-      </span>
-      <span className="food-card-caption">
-        <span>
-          {name}
-          {foodType === "wrap" && <small lang="am"> ቂጣ</small>}
-        </span>
-        {soldOut ? (
-          <span className="food-card-sold">Sold out</span>
-        ) : price ? (
-          <span className="food-card-price">{price}</span>
-        ) : (
-          <span className="food-card-price is-loading" />
         )}
       </span>
     </button>

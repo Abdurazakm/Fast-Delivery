@@ -40,9 +40,11 @@ function BasketRow({ item, pricing, soldOut, onChange, onQuantity }) {
           <b>
             {isSandwich(item.foodType) && `${getSizeName(item)} `}
             {name}
-            {!soldOut && <Pencil aria-hidden="true" />}
           </b>
-          <small>{getLineTotal(item, pricing)} Birr</small>
+          <small>
+            {getLineTotal(item, pricing)} Birr
+            {!soldOut && <Pencil aria-hidden="true" />}
+          </small>
           {soldOut ? (
             <em>Sold out</em>
           ) : (
@@ -63,12 +65,15 @@ function BasketRow({ item, pricing, soldOut, onChange, onQuantity }) {
   );
 }
 
-function Detail({ icon, children, onClick }) {
+function Detail({ icon, note, children, onClick }) {
   const Icon = icon;
   return (
     <button type="button" onClick={onClick}>
       <Icon aria-hidden="true" />
-      <b>{children}</b>
+      <b>
+        {children}
+        {note && <small> {note}</small>}
+      </b>
       <u>Change</u>
     </button>
   );
@@ -94,7 +99,7 @@ export default function BasketScreen({
   frame,
 }) {
   const hasSoldOut = items.some((item) => !isAvailable(item.foodType));
-  const action = isEditing ? "Save changes" : "Order";
+  const total = `${getItemsTotal(items, pricing)} Birr`;
 
   return (
     <WizardScreen
@@ -112,9 +117,12 @@ export default function BasketScreen({
             onClick={onSend}
             disabled={isSending}
           >
+            {/* The payment row can be out of sight, so cash is said here too. */}
             {isSending
               ? "Sending…"
-              : `${action} · ${getItemsTotal(items, pricing)} Birr`}
+              : isEditing
+                ? `Save changes · ${total}`
+                : `Order · ${total}${paymentMethod === "online" ? "" : " cash"}`}
           </button>
         )
       }
@@ -122,7 +130,13 @@ export default function BasketScreen({
       {addsBasket && (
         <p className="ow-note">Your new food is in. Save to finish.</p>
       )}
-      <ul>
+      {/* First, so it is seen however much food there is. */}
+      <div className="ow-card ow-details">
+        <Detail icon={MapPin} note="Delivery included" onClick={onPlace}>
+          {customer.location}
+        </Detail>
+      </div>
+      <ul className="ow-card">
         {items.map((item, index) => (
           <BasketRow
             key={index}
@@ -139,10 +153,7 @@ export default function BasketScreen({
         Add another item
       </button>
 
-      <div className="ow-details">
-        <Detail icon={MapPin} onClick={onPlace}>
-          {customer.location}
-        </Detail>
+      <div className="ow-card ow-details">
         <Detail icon={Phone} onClick={onPhone}>
           {formatPhone(customer.phone)}
         </Detail>

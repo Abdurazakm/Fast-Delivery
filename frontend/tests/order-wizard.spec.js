@@ -88,20 +88,20 @@ const STANDARD_ERTIB = ["Ertib, 50 Birr", "Add · 50 Birr"];
 
 // The number of names is the number of taps, from opening the page to ordered.
 const QUICK_ORDERS = [
-  ["a standard Ertib in 3 taps", [...STANDARD_ERTIB, "Order · 50 Birr"], [{ ...ertib, unitPrice: 50, lineTotal: 50 }]],
-  ["an Ertib without spice in 4 taps", ["Ertib, 50 Birr", "Spice", "Add · 50 Birr", "Order · 50 Birr"],
+  ["a standard Ertib in 3 taps", [...STANDARD_ERTIB, "Order · 50 Birr cash"], [{ ...ertib, unitPrice: 50, lineTotal: 50 }]],
+  ["an Ertib without spice in 4 taps", ["Ertib, 50 Birr", "Spice", "Add · 50 Birr", "Order · 50 Birr cash"],
     [{ ...ertib, spices: false, unitPrice: 50, lineTotal: 50 }]],
   ["a special Wrap with both extras in 6 taps",
-    ["Wrap, 80 Birr", "Special 110 Birr", "Extra ketchup", "Double felafil", "Add · 125 Birr", "Order · 125 Birr"],
+    ["Wrap, 80 Birr", "Special with 1 egg 110 Birr", "Extra ketchup", "Double felafil", "Add · 125 Birr", "Order · 125 Birr cash"],
     [{ ...ertib, foodType: "wrap", ertibType: "special", extraKetchup: true, doubleFelafil: true, unitPrice: 125, lineTotal: 125 }]],
   ["two different foods in 6 taps",
-    [...STANDARD_ERTIB, "Add another item", "Donut, 20 Birr", "Add · 20 Birr", "Order · 70 Birr"],
+    [...STANDARD_ERTIB, "Add another item", "Donut, 20 Birr", "Add · 20 Birr", "Order · 70 Birr cash"],
     [expect.objectContaining({ foodType: "ertib" }), expect.objectContaining({ foodType: "donut", donutPairsPerPackage: 1, quantity: 1 })]],
-  ["three Sambusas in 5 taps", ["Sambusa, 15 Birr", "One more Sambusa", "One more Sambusa", "Add · 45 Birr", "Order · 45 Birr"],
+  ["three Sambusas in 5 taps", ["Sambusa, 15 Birr", "One more Sambusa", "One more Sambusa", "Add · 45 Birr", "Order · 45 Birr cash"],
     [expect.objectContaining({ foodType: "sambusa", quantity: 3, unitPrice: 15, lineTotal: 45 })]],
-  ["a Fetira with five eggs in 5 taps", ["Fetira, 100 Birr", "One more egg", "One more egg", "Add · 160 Birr", "Order · 160 Birr"],
+  ["a Fetira with five eggs in 5 taps", ["Fetira, 100 Birr", "One more egg", "One more egg", "Add · 160 Birr", "Order · 160 Birr cash"],
     [expect.objectContaining({ foodType: "fetira", defaultEggs: 3, extraEggs: 2, quantity: 1, lineTotal: 160 })]],
-  ["four Donuts in 4 taps", ["Donut, 20 Birr", "4 Donuts 35 Birr", "Add · 35 Birr", "Order · 35 Birr"],
+  ["four Donuts in 4 taps", ["Donut, 20 Birr", "4 Donuts 35 Birr", "Add · 35 Birr", "Order · 35 Birr cash"],
     [expect.objectContaining({ foodType: "donut", donutPairsPerPackage: 2, quantity: 1, lineTotal: 35 })]],
 ];
 
@@ -140,7 +140,7 @@ test("a first order asks only for the block and the phone number", async ({ page
   for (const digit of "0911234567") await button(page, digit).click();
   // The last digit opens the order by itself.
   await expect(title(page)).toHaveText("Your order");
-  const payload = await order(page, ["Order · 50 Birr"]);
+  const payload = await order(page, ["Order · 50 Birr cash"]);
   expect(payload).toMatchObject({ customerName: "AASTU Student", phone: "0911234567", location: "Block 14" });
 
   await page.goto("/order");
@@ -184,7 +184,7 @@ for (const [name, price] of Object.entries({ Ertib: 50, Wrap: 80, Fetira: 100, D
     await button(page, `One less ${name}`).click();
     await button(page, `Add · ${price * 2} Birr`).click();
     await button(page, `One more ${name}`).click();
-    const payload = await order(page, [`Order · ${price * 3} Birr`]);
+    const payload = await order(page, [`Order · ${price * 3} Birr cash`]);
     expect(payload.items).toHaveLength(1);
     expect(payload.items[0].quantity).toBe(3);
   });
@@ -202,7 +202,7 @@ test("Fetira takes 3 to 6 eggs, and changing it keeps how many", async ({ page }
   await button(page, "Change Fetira: 5 eggs").click();
   await button(page, "One less egg").click();
   await button(page, "Save · 260 Birr").click();
-  const payload = await order(page, ["Order · 260 Birr"]);
+  const payload = await order(page, ["Order · 260 Birr cash"]);
   expect(payload.items).toEqual([expect.objectContaining({ extraEggs: 1, quantity: 2, lineTotal: 260 })]);
 });
 
@@ -221,7 +221,74 @@ test("while ordering on a phone there are no menus, and few things to tap", asyn
   await expect(title(page)).toHaveText("Your order");
   expect(await taps()).toBe(9);
   await button(page, "Add another item").click();
-  await expect(menu).toBeVisible();
+  // The photos get the room; the logo is still the way out.
+  await expect(menu).toBeHidden();
+  await expect(page.getByRole("banner").getByRole("link").first()).toBeVisible();
+});
+
+// About what a cheap phone shows while the browser's own bars are open.
+test("a small phone shows every topping, block and the place without scrolling", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 560 });
+  await setup(page, { saved: null, basket: [ertib, { ...ertib, spices: false }, { ...ertib, foodType: "wrap" }] });
+  await page.goto("/order?food=ertib");
+  /** Whether the whole element is on screen, and nothing lies over it. */
+  const isInTheOpen = (locator) => locator.evaluate((el) => {
+    const { left, right, top, bottom, width } = el.getBoundingClientRect();
+    return top >= 0 && bottom <= innerHeight &&
+      [top + 6, bottom - 6].every((y) => el.contains(document.elementFromPoint(left + width / 2, y))) && right <= innerWidth;
+  });
+  await expect(page.getByRole("switch")).toHaveCount(4);
+  await expect.poll(() => isInTheOpen(page.getByRole("switch").last())).toBe(true);
+  await button(page, "Add · 50 Birr").click();
+  await expect.poll(() => isInTheOpen(button(page, "Another place"))).toBe(true);
+  await button(page, "Block 14").click();
+  await page.getByLabel("Phone number").fill("0911234567");
+  await expect(title(page)).toHaveText("Your order");
+  await expect.poll(() => isInTheOpen(button(page, /^Block 14.* Delivery included/))).toBe(true);
+});
+
+test("quick taps on − stop at 1 and never remove the food", async ({ page }) => {
+  await setup(page, { basket: [{ ...ertib, quantity: 3 }] });
+  await page.goto("/order");
+  await button(page, /^Back to your order/).click();
+  const box = await button(page, "One less Ertib").boundingBox();
+  await page.waitForTimeout(500); // The screen itself takes no taps at first.
+  for (let tap = 0; tap < 5; tap++) {
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  }
+  await expect(button(page, "Order · 50 Birr cash")).toBeVisible();
+  // The bin itself still works.
+  await button(page, "Remove Ertib").click();
+  await expect(title(page)).toHaveText("What would you like?");
+});
+
+// A phone fills in a saved number, or a quick tap comes, before a slow page has caught up.
+test("answers that come at once still open the right screen", async ({ page }) => {
+  /** Taps the button, and uses the next screen the moment it is there. */
+  const tapThen = (name, selector, value) => button(page, name).evaluate(async (el, [next, text]) => {
+    el.click();
+    for (let i = 0; i < 100 && !document.querySelector(next); i++) await null;
+    const target = document.querySelector(next);
+    if (!text) return target.click();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(target, text);
+    target.dispatchEvent(new Event("input", { bubbles: true }));
+  }, [selector, value]);
+
+  await setup(page, { saved: null });
+  await page.goto("/order");
+  await expect(title(page)).toHaveText("What would you like?");
+  await tapThen("Ertib, 50 Birr", "button[aria-label='Back']");
+  await page.waitForTimeout(500); // A wrong step back comes a moment later.
+  await expect(title(page)).toHaveText("What would you like?");
+
+  await pickErtib(page);
+  await expect(title(page)).toHaveText("Which block?");
+  await tapThen("Block 14", "input", "0911234567");
+  await page.waitForTimeout(500);
+  await expect(title(page)).toHaveText("Your order");
+  // Back still goes to the foods, and not out of the order.
+  await page.goBack();
+  await expect(title(page)).toHaveText("Add another item");
 });
 
 test("the payment can be changed", async ({ page }) => {
@@ -282,7 +349,7 @@ test("changing an item back to a matching one joins the two rows", async ({ page
   await button(page, "Spice").click();
   await button(page, "Save · 50 Birr").click();
   await expect(page.getByRole("listitem")).toHaveCount(1);
-  const payload = await order(page, ["Order · 150 Birr"]);
+  const payload = await order(page, ["Order · 150 Birr cash"]);
   expect(payload.items).toEqual([expect.objectContaining({ spices: true, quantity: 3 })]);
 });
 
@@ -295,7 +362,9 @@ test("turning toppings on and off changes the price and keeps ketchup choices co
   await button(page, "Ketchup").click();
   await expect(button(page, "Extra ketchup")).toHaveAttribute("aria-checked", "false");
   await button(page, "Spice").click();
-  const payload = await order(page, ["Add · 80 Birr", "Order · 80 Birr"]);
+  await button(page, "Add · 80 Birr").click();
+  await expect(page.getByRole("listitem").getByText("1 egg", { exact: true })).toBeVisible();
+  const payload = await order(page, ["Order · 80 Birr cash"]);
   expect(payload.items).toEqual([{ ...ertib, ertibType: "special", ketchup: false, spices: false,
     doubleFelafil: true, unitPrice: 80, lineTotal: 80 }]);
 });
@@ -360,7 +429,7 @@ test("sold-out food cannot be picked and is taken out of a kept basket", async (
   await button(page, /^Back to your order/).click();
   await expect(page.getByText("Sold out", { exact: true })).toBeVisible();
   await expect(button(page, /^Order ·/)).toHaveCount(0);
-  const payload = await order(page, ["Remove sold-out food", "Order · 50 Birr"]);
+  const payload = await order(page, ["Remove sold-out food", "Order · 50 Birr cash"]);
   expect(payload.items).toHaveLength(1);
 });
 
@@ -382,8 +451,8 @@ test("block, room, another place and phone can each be changed", async ({ page }
   await expect(button(page, /Block 14, Room 204/)).toBeVisible();
   await button(page, /Block 14, Room 204/).click();
   await button(page, "Block 7").click();
-  await expect(button(page, /^Block 7 *Change$/)).toBeVisible();
-  await button(page, /^Block 7/).click();
+  await expect(button(page, /^Block 7 Delivery included *Change$/)).toBeVisible();
+  await button(page, /^Block 7 Delivery included/).click();
   await button(page, "Add room number").click();
   for (const digit of "31") await button(page, digit).click();
   await button(page, "Save").click();
@@ -397,7 +466,7 @@ test("block, room, another place and phone can each be changed", async ({ page }
   await button(page, "Another place").click();
   await page.getByLabel("Your place on campus").fill("Main library");
   await page.keyboard.press("Enter");
-  const payload = await order(page, ["Order · 50 Birr"]);
+  const payload = await order(page, ["Order · 50 Birr cash"]);
   expect(payload).toMatchObject({ location: "Main library", phone: "0911234568" });
 });
 
@@ -428,7 +497,7 @@ test("leaving a change for a new order starts a new order", async ({ page }) => 
   await expect(title(page)).toHaveText("Change your order");
   await page.getByRole("banner").getByRole("link", { name: /^Order/ }).click();
   await expect(title(page)).toHaveText("What would you like?");
-  const payload = await order(page, [...STANDARD_ERTIB, "Order · 50 Birr"]);
+  const payload = await order(page, [...STANDARD_ERTIB, "Order · 50 Birr cash"]);
   expect(payload.items).toHaveLength(1);
 });
 
@@ -440,13 +509,13 @@ test("new food can be added to an order that is already open", async ({ page }) 
     status: 409,
     json: { code: "EXISTING_PHONE_ORDER", existingOrder: { trackingCode: "FD-654321" } },
   }));
-  await button(page, "Order · 20 Birr").click();
+  await button(page, "Order · 20 Birr cash").click();
   const dialog = page.getByRole("dialog", { name: "You already have an order" });
   await expect(dialog.getByRole("button", { name: "See that order" })).toBeVisible();
   // Closing it keeps the food.
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
-  await button(page, "Order · 20 Birr").click();
+  await button(page, "Order · 20 Birr cash").click();
   await button(page, "Add this food to it").click();
 
   await expect(page.getByText("Your new food is in. Save to finish.")).toBeVisible();
@@ -470,12 +539,28 @@ test("a failed order shows why and can be sent again", async ({ page }) => {
   await pickErtib(page);
   await page.route("**/api/orders", (route) =>
     route.fulfill({ status: 400, json: { message: "Kitchen is full." } }));
-  await button(page, "Order · 50 Birr").click();
+  await button(page, "Order · 50 Birr cash").click();
   await expect(page.getByRole("alert")).toContainText("Kitchen is full.");
   // Beside the button, so it is seen wherever the page is scrolled to.
   await expect(page.getByRole("alert")).toBeInViewport();
-  await order(page, ["Order · 50 Birr"]);
+  await order(page, ["Order · 50 Birr cash"]);
 });
+
+for (const [problem, answer, text] of [
+  ["the internet is gone", (route) => route.abort(), "No connection. Check your internet and try again."],
+  ["the server fails", (route) => route.fulfill({ status: 500, json: { message: "Server error" } }),
+    "Something went wrong on our side. Please try again."],
+]) {
+  test(`when ${problem}, the message says what to do`, async ({ page }) => {
+    await setup(page, { basket: [ertib] });
+    await page.goto("/order");
+    await button(page, /^Back to your order/).click();
+    await page.route("**/api/orders", answer);
+    await button(page, "Order · 50 Birr cash").click();
+    await expect(page.getByRole("alert")).toHaveText(text);
+    await expect(button(page, "Order · 50 Birr cash")).toBeEnabled();
+  });
+}
 
 test("prices that do not load can be tried again", async ({ page }) => {
   await setup(page);
@@ -502,7 +587,7 @@ test("a signed-in customer is not asked for details the account has", async ({ p
   await page.goto("/order?food=ertib");
   for (const name of STANDARD_ERTIB.slice(1)) await button(page, name).click();
   await expect(title(page)).toHaveText("Your order");
-  const payload = await order(page, ["Order · 50 Birr"]);
+  const payload = await order(page, ["Order · 50 Birr cash"]);
   expect(payload).toMatchObject({ customerName: "Account Name", phone: "+251911234567", location: "Block 9" });
 });
 
@@ -558,7 +643,7 @@ for (const width of [320, 375, 430, 768, 1280]) {
     await button(page, /^Pay with cash/).click();
     await check("payment");
     await button(page, "Back").click();
-    await button(page, /^Block 14/).click();
+    await button(page, /^Block 14.* Delivery included/).click();
     await button(page, "Add room number").click();
     await check("room");
     await page.goto("/order?food=sambusa");

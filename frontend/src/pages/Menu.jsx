@@ -50,7 +50,7 @@ export default function Menu({ user: propUser, availability: propAvailability, s
     const h12 = hour % 12 || 12;
     const ampm = hour >= 12 ? "PM" : "AM";
     const paddedMin = minute.toString().padStart(2, "0");
-    return `${h12}:${paddedMin} ${ampm} EAT`;
+    return `${h12}:${paddedMin} ${ampm}`;
   };
 
   const dayMap = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
@@ -126,7 +126,7 @@ export default function Menu({ user: propUser, availability: propAvailability, s
       setServiceAvailable(false);
       setMessage(
         <span>
-          ⏰ Ordering for today has ended (cutoff was {cutoffFormatted}).
+          ⏰ Closed for today. Orders stop at {cutoffFormatted}.
         </span>,
       );
     } else {
@@ -243,7 +243,7 @@ export default function Menu({ user: propUser, availability: propAvailability, s
             />
             {serviceAvailable ? (
               <span className="font-bold text-gray-800 text-[11px] sm:text-sm truncate">
-                Accepting Orders • Cutoff:{" "}
+                Open now • Order before{" "}
                 <strong className="text-amber-800 font-extrabold">
                   {formattedCutoff || "6:00 PM"}
                 </strong>

@@ -1,32 +1,47 @@
-/* The customer's step-by-step order page. */
+/* The customer's step-by-step order page.
+   Orange is always the next step, dark brown is always what is chosen. */
+.order-page:has(.order-wizard) {
+  background: #faf5ee;
+}
 .order-wizard {
-  --ow-ink: #331703;
-  --ow-brand: #92400e;
+  --ow-page: #faf5ee;
+  --ow-ink: #2b1408;
   --ow-orange: #ff9a0d;
-  --ow-soft: #fff1da;
-  --ow-line: #ead9c6;
-  --ow-muted: #6d5442;
+  --ow-soft: #ffefd6;
+  --ow-line: #f0e6da;
+  --ow-muted: #725b4a;
+  --ow-shadow: 0 1px 2px #2b14081a, 0 10px 24px -14px #2b140859;
   max-width: 40rem;
   margin-inline: auto;
   padding: 0.5rem 1rem 11rem;
   color: var(--ow-ink);
 }
-/* One colour per topping, the same on every screen. */
+/* One colour per topping, the same on every screen: pale when it is off. */
 .order-wizard .is-spice {
-  --tone: #a85a00;
+  --tone: #b85c00;
+  --tint: #ffedcf;
 }
 .order-wizard .is-ketchup {
-  --tone: #c0311b;
+  --tone: #d0281b;
+  --tint: #ffe3dd;
 }
 .order-wizard .is-extra-ketchup {
-  --tone: #8e1b52;
+  --tone: #99154f;
+  --tint: #fbe0ec;
 }
 .order-wizard .is-felafil {
-  --tone: #3b7a1e;
+  --tone: #3a7d1f;
+  --tint: #e2f2d6;
 }
 
 .order-wizard button {
   cursor: pointer;
+  transition:
+    transform 0.15s,
+    background-color 0.15s;
+}
+.order-wizard button:active:not(:disabled) {
+  transform: scale(0.97);
 }
 .order-wizard button:disabled {
   cursor: default;
@@ -49,24 +64,43 @@
     pointer-events: none;
   }
 }
+/* What is on the screen glides in; the bars stay put. */
+.ow-screen > :not(.ow-top, .ow-bar) {
+  animation: ow-rise 0.28s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+@keyframes ow-rise {
+  from {
+    transform: translateY(14px);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .order-page .order-wizard .ow-screen {
     animation: ow-hold 0.4s !important;
+  }
+  .order-page .order-wizard .ow-stepper .is-remove {
+    animation: ow-hold 0.7s !important;
+  }
+  .order-wizard .ow-screen *,
+  .order-wizard .ow-screen *::before,
+  .order-wizard .ow-screen *::after {
+    animation: none;
+    transition: none;
   }
 }
 
 .ow-top {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
-  min-height: 3.5rem;
+  gap: 0.75rem;
+  min-height: 4rem;
 }
 .ow-top h1 {
   flex: 1;
   min-width: 0;
-  font-size: 1.4rem;
-  line-height: 1.15;
+  font-size: 1.65rem;
+  line-height: 1.1;
   font-weight: 800;
+  letter-spacing: -0.025em;
   text-wrap: balance;
   outline: 0;
 }
@@ -76,7 +110,8 @@
   flex: none;
   width: 2.75rem;
   border-radius: 50%;
-  background: var(--ow-soft);
+  background: #fff;
+  box-shadow: var(--ow-shadow);
 }
 .ow-message {
   display: flex;
@@ -84,9 +119,9 @@
   gap: 0.6rem;
   margin-bottom: 0.75rem;
   padding: 0.25rem 0.25rem 0.25rem 0.9rem;
-  border: 2px solid #f59e0b;
-  border-radius: 16px;
-  background: #fffbeb;
+  border: 2px solid var(--ow-orange);
+  border-radius: 18px;
+  background: #fffaf0;
   font-size: 0.95rem;
 }
 .ow-message svg {
@@ -112,7 +147,8 @@
   z-index: 20;
   margin-top: 1rem;
   padding: 0.75rem 0;
-  background: #fff;
+  background: var(--ow-page);
+  box-shadow: 0 -0.75rem 0.75rem var(--ow-page);
 }
 .order-wizard .ow-main-button {
   display: flex;
@@ -120,43 +156,66 @@
   justify-content: center;
   gap: 0.6rem;
   width: 100%;
-  min-height: 3.5rem;
+  min-height: 3.75rem;
   padding: 0.5rem 1rem;
-  border-radius: 18px;
-  background: var(--ow-brand);
-  color: #fff;
-  font-size: 1.15rem;
-  font-weight: 700;
+  border-radius: 20px;
+  background: var(--ow-orange);
+  box-shadow: 0 12px 22px -12px #e07d00;
+  color: var(--ow-ink);
+  font-size: 1.2rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
   text-align: center;
 }
-.ow-main-button:hover:not(:disabled) {
-  background: #78350f;
+.order-wizard .ow-main-button:hover:not(:disabled) {
+  background: #ffab33;
 }
-.ow-main-button:disabled {
-  opacity: 0.45;
+.order-wizard .ow-main-button:disabled {
+  background: var(--ow-line);
+  box-shadow: none;
+  color: var(--ow-muted);
+}
+.ow-card {
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: var(--ow-shadow);
 }
 
 /* Food */
 .ow-usual {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.8rem;
   width: 100%;
-  margin-bottom: 0.75rem;
-  padding: 0.5rem 1rem 0.5rem 0.5rem;
-  border-radius: 18px;
-  background: var(--ow-orange);
+  margin-bottom: 0.85rem;
+  padding: 0.5rem 0.9rem 0.5rem 0.5rem;
+  border-radius: 24px;
+  background: var(--ow-ink);
+  box-shadow: var(--ow-shadow);
+  color: #fff;
   text-align: left;
 }
 .ow-usual img {
   flex: none;
-  width: 62px;
-  height: 62px;
-  border-radius: 13px;
+  width: 76px;
+  height: 76px;
+  border-radius: 18px;
   object-fit: cover;
 }
 .ow-usual b {
-  font-weight: 700;
+  font-size: 1.1rem;
+  font-weight: 800;
+}
+.ow-usual-text > b {
+  padding-right: 6rem;
+}
+.ow-usual .ow-usual-price {
+  position: absolute;
+  top: 0.75rem;
+  right: 1.1rem;
+  color: #ffb54d;
+  white-space: nowrap;
 }
 .ow-usual-text {
   flex: 1;
@@ -168,155 +227,92 @@
   display: block;
 }
 
-/* One big button per answer. A topping that is on has its own colour. */
+/* One big button per answer. */
 .order-wizard .ow-answer {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: clamp(0.5rem, 3vw, 0.9rem);
   width: 100%;
-  min-height: clamp(4.25rem, 11dvh, 6rem);
-  margin-bottom: 0.6rem;
-  padding: 0.6rem 1.1rem;
-  border-radius: 20px;
-  background: var(--tone, var(--ow-soft));
+  /* Low enough for all four toppings on a small phone. */
+  min-height: clamp(3.3rem, 9.6svh, 5.75rem);
+  margin-bottom: 0.5rem;
+  padding: 0.5rem clamp(0.8rem, 4.5vw, 1.1rem);
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: var(--ow-shadow);
   text-align: left;
 }
-.ow-answer[class*="is-"] {
-  color: #fff;
-}
 .ow-answer[aria-current] {
-  box-shadow: inset 0 0 0 3px var(--ow-brand);
+  outline: 3px solid var(--ow-ink);
+  outline-offset: -3px;
 }
 .ow-answer b {
   flex: 1;
   min-width: 0;
-  font-size: 1.25rem;
+  font-size: clamp(1.05rem, 5.2vw, 1.2rem);
   font-weight: 800;
+  letter-spacing: -0.01em;
   line-height: 1.25;
 }
 .ow-answer small {
   display: block;
+  color: var(--ow-muted);
   font-size: 0.95rem;
   font-weight: 500;
+  letter-spacing: 0;
 }
-.ow-answer svg {
+/* An icon in a soft circle. */
+.ow-answer > svg,
+.ow-details svg {
   flex: none;
-  width: 2.2rem;
-  height: 2.2rem;
-  color: var(--ow-brand);
-}
-.order-wizard .ow-topping:not([class*="is-"]) {
-  background: #f1ece6;
-}
-.ow-sizes {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.6rem;
-  margin-bottom: 1rem;
-}
-.order-wizard .ow-sizes button {
-  min-height: clamp(4.5rem, 12dvh, 6rem);
-  border: 3px solid var(--ow-line);
-  border-radius: 20px;
-}
-.order-wizard .ow-sizes [aria-pressed="true"] {
-  border-color: var(--ow-brand);
-  background: var(--ow-brand);
-  color: #fff;
-}
-.ow-sizes b {
-  display: block;
-  font-size: 1.25rem;
-  font-weight: 800;
-}
-/* How many: always the same − 1 +. */
-.ow-stepper {
-  display: flex;
-  align-items: center;
-  flex: none;
-  gap: 0.2rem;
-}
-.ow-stepper button {
-  display: grid;
-  place-items: center;
-  width: 2.75rem;
-  height: 2.75rem;
+  width: 2.6rem;
+  height: 2.6rem;
+  padding: 0.62rem;
   border-radius: 50%;
-  background: var(--ow-brand);
-  color: #fff;
-  touch-action: manipulation;
-}
-.order-wizard .ow-stepper button:disabled {
-  background: var(--ow-line);
-}
-.ow-stepper .is-remove {
   background: var(--ow-soft);
-  color: var(--ow-brand);
 }
-.order-wizard .ow-stepper svg {
-  width: 1.35rem;
-  height: 1.35rem;
-  color: inherit;
-  stroke-width: 3;
-}
-.ow-stepper .is-remove svg {
-  stroke-width: 2;
-}
-.ow-stepper span {
-  min-width: 2rem;
-  font-size: 1.25rem;
-  font-weight: 800;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-.ow-quantity {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0 0.25rem 0.6rem;
-}
-.ow-quantity > b {
-  font-size: clamp(1.05rem, 5vw, 1.25rem);
-  font-weight: 800;
-}
-.ow-quantity .ow-stepper button {
-  width: 3.25rem;
-  height: 3.25rem;
-}
-.ow-quantity .ow-stepper span {
-  min-width: 3rem;
-  font-size: 1.8rem;
-}
-.ow-quantity.is-big {
-  flex-direction: column;
-  gap: 1.5rem;
-  padding-top: clamp(2rem, 12dvh, 6rem);
-}
-.ow-quantity.is-big > b {
-  font-size: 1.5rem;
-}
-.ow-quantity.is-big .ow-stepper button {
-  width: 5.5rem;
-  height: 5.5rem;
-}
-.order-wizard .ow-quantity.is-big svg {
-  width: 2.4rem;
-  height: 2.4rem;
-}
-.ow-quantity.is-big .ow-stepper span {
-  min-width: min(8rem, 28vw);
-  font-size: 4.5rem;
-  line-height: 1;
+.ow-answer > svg {
+  width: 3.2rem;
+  height: 3.2rem;
+  padding: 0.75rem;
 }
 
+/* The full colour of a topping sweeps in from its switch. */
+.order-wizard .ow-topping {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--tint);
+  box-shadow: none;
+  /* No fade of its own, the sweep below shows the new colour. */
+  transition: transform 0.15s;
+}
+.ow-topping::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--tint);
+  clip-path: circle(150% at 0 50%);
+}
+.order-wizard .ow-topping[aria-checked="true"] {
+  background: var(--tone);
+  color: #fff;
+}
+.ow-topping[aria-checked="true"]::before {
+  clip-path: circle(0% at 0 50%);
+  transition: clip-path 0.35s ease-out;
+}
+.ow-topping > span {
+  font-weight: 600;
+}
 .ow-switch {
   position: relative;
   flex: none;
   width: 3.6rem;
   height: 2.1rem;
   border-radius: 2rem;
-  background: #a3968a;
+  background: #8f8177;
 }
 .ow-switch::after {
   content: "";
@@ -327,13 +323,164 @@
   height: 1.7rem;
   border-radius: 50%;
   background: #fff;
-  transition: transform 0.15s;
+  box-shadow: 0 1px 3px #2b140866;
+  transition: transform 0.2s cubic-bezier(0.3, 1.4, 0.6, 1);
 }
 [aria-checked="true"] .ow-switch {
-  background: #ffffff66;
+  background: #ffffff59;
 }
 [aria-checked="true"] .ow-switch::after {
   transform: translateX(1.5rem);
+}
+
+.ow-sizes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+  margin-bottom: 0.75rem;
+}
+.order-wizard .ow-sizes button {
+  position: relative;
+  min-height: clamp(3.8rem, 11svh, 6.25rem);
+  padding: 0.35rem 0.5rem;
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: var(--ow-shadow);
+  font-weight: 600;
+  line-height: 1.2;
+}
+.order-wizard .ow-sizes [aria-pressed="true"] {
+  background: var(--ow-ink);
+  color: #fff;
+}
+.ow-sizes b {
+  display: block;
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.ow-sizes small {
+  display: block;
+  font-size: 1rem;
+}
+.ow-sizes svg {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  width: 1.35rem;
+  height: 1.35rem;
+  padding: 0.25rem;
+  border-radius: 50%;
+  background: var(--ow-orange);
+  color: var(--ow-ink);
+  stroke-width: 4;
+}
+
+/* How many: always the same − 1 +. */
+.ow-stepper {
+  display: flex;
+  align-items: center;
+  flex: none;
+  padding: 0.2rem;
+  border-radius: 4rem;
+  background: var(--ow-page);
+}
+.ow-stepper button {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px #2b140833;
+  touch-action: manipulation;
+}
+.order-wizard .ow-stepper button:last-child {
+  background: var(--ow-orange);
+}
+.order-wizard .ow-stepper button:disabled {
+  background: none;
+  box-shadow: none;
+  color: #b3a496;
+}
+/* − turns into the bin at 1. It waits a moment, so quick taps on − stop there. */
+.ow-stepper .is-remove {
+  color: #b3261e;
+  animation: ow-hold 0.7s;
+}
+.ow-stepper svg {
+  width: 1.35rem;
+  height: 1.35rem;
+  stroke-width: 3;
+}
+.ow-stepper .is-remove svg {
+  stroke-width: 2.25;
+}
+.ow-stepper span {
+  min-width: 2.1rem;
+  font-size: 1.25rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.ow-stepper b {
+  display: block;
+  font-weight: 800;
+  animation: ow-jump 0.22s cubic-bezier(0.3, 1.4, 0.6, 1);
+}
+@keyframes ow-jump {
+  from {
+    transform: scale(1.35);
+  }
+}
+.ow-quantity {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0 0 0.7rem 0.35rem;
+}
+.ow-quantity > b {
+  font-size: clamp(1.05rem, 5vw, 1.25rem);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.ow-quantity .ow-stepper button {
+  width: 3.25rem;
+  height: 3.25rem;
+}
+.ow-quantity .ow-stepper span {
+  min-width: 3.25rem;
+  font-size: 1.8rem;
+}
+.ow-quantity.is-big {
+  flex-direction: column;
+  gap: 1.75rem;
+  margin-top: 0.25rem;
+  padding: clamp(1.25rem, 5svh, 2.5rem) 0.75rem;
+  border-radius: 32px;
+  background: #fff;
+  box-shadow: var(--ow-shadow);
+}
+.ow-quantity.is-big > b {
+  font-size: 1.5rem;
+}
+.ow-quantity.is-big .ow-stepper {
+  padding: 0.5rem;
+  border-radius: 6rem;
+}
+.ow-quantity.is-big .ow-stepper button {
+  width: clamp(4.5rem, 22vw, 5.5rem);
+  height: clamp(4.5rem, 22vw, 5.5rem);
+}
+.ow-quantity.is-big svg {
+  width: 2.4rem;
+  height: 2.4rem;
+}
+.ow-quantity.is-big .ow-stepper span {
+  min-width: min(7.5rem, 26vw);
+  font-size: 4.25rem;
+  letter-spacing: -0.03em;
+  line-height: 1;
 }
 
 .ow-tags {
@@ -341,15 +488,16 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.25rem;
-  margin-top: 0.3rem;
+  margin-top: 0.35rem;
 }
 .ow-tag {
-  padding: 0.15rem 0.5rem;
-  border-radius: 9px;
+  padding: 0.15rem 0.55rem;
+  border-radius: 1rem;
   background: var(--tone, var(--ow-line));
-  font-size: 0.82rem;
+  color: var(--ow-ink);
+  font-size: 0.8rem;
   font-weight: 700;
-  line-height: 1.3;
+  line-height: 1.35;
 }
 .ow-tag[class*="is-"] {
   color: #fff;
@@ -359,62 +507,69 @@
 .ow-blocks {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.5rem;
+  gap: 0.55rem;
 }
-.ow-blocks button {
-  min-height: 3.5rem;
-  border: 3px solid transparent;
-  border-radius: 15px;
-  background: var(--ow-soft);
+.order-wizard .ow-blocks button {
+  min-height: clamp(2.85rem, 8.4svh, 3.5rem);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: var(--ow-shadow);
   font-size: 1.25rem;
-  font-weight: 700;
+  font-weight: 800;
 }
 .ow-blocks .is-wide {
   grid-column: 1 / -1;
-  border: 2px solid var(--ow-line);
-  background: none;
-  font-size: 1rem;
+  font-size: 1.05rem;
 }
-.ow-blocks .is-current {
-  border-color: var(--ow-brand);
+.ow-blocks button:active,
+.ow-pad button:active {
+  background: var(--ow-orange);
+}
+.order-wizard .ow-blocks .is-current {
+  background: var(--ow-ink);
+  color: #fff;
 }
 .ow-input {
   width: 100%;
-  height: 3.5rem;
-  margin: 0.75rem 0;
-  padding: 0 0.9rem;
-  border: 2px solid var(--ow-brand);
-  border-radius: 16px;
+  height: 3.75rem;
+  margin: 0.5rem 0 0.75rem;
+  padding: 0 1.1rem;
+  border: 2px solid var(--ow-ink);
+  border-radius: 20px;
   background: #fff;
-  font-size: 1.1rem;
+  font-size: 1.15rem;
+  font-weight: 600;
 }
 .ow-number {
   display: block;
   width: 100%;
-  margin: 0.75rem 0;
-  padding: 0.5rem 0;
+  min-height: 4.75rem;
+  margin: 0.25rem 0 0.5rem;
   border: 0;
-  background: none;
-  font-size: 2rem;
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: var(--ow-shadow);
+  font-size: 2.1rem;
   font-weight: 800;
+  letter-spacing: -0.01em;
   text-align: center;
   font-variant-numeric: tabular-nums;
   outline: 0;
-  caret-color: var(--ow-brand);
+  caret-color: var(--ow-orange);
 }
 .ow-number:focus-visible {
-  border-radius: 14px;
-  box-shadow: 0 0 0 2px var(--ow-line);
+  box-shadow: 0 0 0 3px var(--ow-orange);
 }
-.ow-number::placeholder,
 .ow-input::placeholder {
-  color: #a58c78;
+  color: #857061;
+  font-weight: 500;
   opacity: 1;
 }
 .ow-hint {
-  margin: 0.25rem 0 0.75rem;
+  margin: 0.25rem 0 0.9rem;
   color: var(--ow-muted);
-  font-size: 0.95rem;
+  font-size: 1rem;
+  font-weight: 600;
   text-align: center;
 }
 .ow-hint.is-wrong {
@@ -422,72 +577,98 @@
   font-weight: 700;
 }
 .ow-note {
-  margin-bottom: 0.25rem;
-  padding: 0.6rem 0.9rem;
-  border-radius: 14px;
-  background: #e3f4d7;
+  margin-bottom: 0.75rem;
+  padding: 0.7rem 1.1rem;
+  border-radius: 18px;
+  background: #e2f2d6;
   font-weight: 700;
 }
 .ow-pad {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.55rem;
+  gap: 0.6rem;
 }
 .ow-pad button {
   display: grid;
   place-items: center;
-  min-height: clamp(3.5rem, 9vh, 4.4rem);
-  border-radius: 18px;
-  background: var(--ow-soft);
-  font-size: 1.65rem;
+  min-height: clamp(3.5rem, 9vh, 4.5rem);
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: var(--ow-shadow);
+  font-size: 1.7rem;
   font-weight: 700;
   touch-action: manipulation;
 }
-.ow-pad button:active {
-  background: var(--ow-line);
+.ow-pad button[aria-label="Delete"] {
+  background: none;
+  box-shadow: none;
 }
 
 /* Your order */
 .ow-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0.6rem;
-  padding: 0.5rem 0;
-  border-bottom: 1px solid var(--ow-line);
+  position: relative;
+}
+/* The counter floats over the row, so the toppings get the full width. */
+.ow-row .ow-stepper {
+  position: absolute;
+  top: 0.7rem;
+  right: 0.6rem;
+}
+.ow-row:not(:has(.ow-tags)) .ow-stepper {
+  top: calc(50% - 1.575rem);
+}
+.ow-row b,
+.ow-row small {
+  padding-right: 8.6rem;
+}
+.ow-row .ow-stepper b {
+  padding: 0;
+}
+.ow-row .ow-tags {
+  min-height: 1.4rem;
+  margin-top: 0.65rem;
+}
+.ow-row + .ow-row {
+  border-top: 1px solid var(--ow-line);
 }
 .ow-row-item {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
-  min-width: 0;
+  gap: 0.7rem;
+  width: 100%;
+  padding: 0.7rem 0.6rem;
   line-height: 1.25;
   text-align: left;
 }
 .ow-row-item img {
   flex: none;
-  width: 68px;
-  height: 68px;
-  border-radius: 14px;
+  width: 74px;
+  height: 74px;
+  border-radius: 18px;
   object-fit: cover;
 }
-.ow-row-item span {
+.ow-row-item > span {
+  flex: 1;
   min-width: 0;
 }
 .ow-row-item b,
 .ow-row-item small {
   display: block;
 }
+.ow-row-item b {
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
 .ow-row-item small {
   color: var(--ow-muted);
-  font-size: 0.85rem;
+  font-size: 0.9rem;
+  font-weight: 600;
 }
-.ow-row-item b svg {
+.ow-row-item small svg {
   display: inline;
   width: 14px;
   height: 14px;
-  margin-left: 0.4rem;
-  color: var(--ow-brand);
+  margin: -0.15rem 0 0 0.4rem;
 }
 .ow-row-item em {
   color: #b91c1c;
@@ -503,76 +684,87 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
+  gap: 0.6rem;
   width: 100%;
-  min-height: 3.5rem;
-  margin: 1rem 0;
-  border: 3px solid var(--ow-orange);
-  border-radius: 18px;
-  background: #fff7e9;
+  min-height: 3.75rem;
+  margin: 0.85rem 0;
+  border: 2px dashed #c87400;
+  border-radius: 24px;
+  background: none;
   font-size: 1.1rem;
   font-weight: 800;
+  letter-spacing: -0.01em;
 }
 .ow-add svg {
-  stroke-width: 3;
-}
-.ow-details {
-  border: 2px solid var(--ow-line);
-  border-radius: 18px;
+  width: 1.9rem;
+  height: 1.9rem;
+  padding: 0.35rem;
+  border-radius: 50%;
+  background: var(--ow-soft);
+  stroke-width: 3.5;
 }
 .ow-details button {
   display: flex;
   align-items: center;
   gap: 0.75rem;
   width: 100%;
-  min-height: 3.4rem;
-  padding: 0.4rem 1rem;
+  min-height: 3.75rem;
+  padding: 0.4rem 0.75rem;
   text-align: left;
 }
 .ow-details button + button {
   border-top: 1px solid var(--ow-line);
 }
-.ow-details svg {
-  flex: none;
-  width: 1.3rem;
-  height: 1.3rem;
-  color: var(--ow-brand);
+.ow-details + ul {
+  margin-top: 0.6rem;
+}
+.ow-details small {
+  display: block;
+  color: var(--ow-muted);
+  font-size: 0.85rem;
+  font-weight: 600;
 }
 .ow-details b {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
+  font-weight: 700;
   line-height: 1.25;
 }
 .ow-details u {
-  color: var(--ow-brand);
+  padding: 0.3rem 0.75rem;
+  border-radius: 1rem;
+  background: var(--ow-page);
   font-size: 0.9rem;
+  font-weight: 700;
+  text-decoration: none;
 }
 .ow-dialog {
   position: relative;
   width: min(24rem, calc(100vw - 2rem));
   margin: auto;
-  padding: 1.25rem;
-  border-radius: 24px;
+  padding: 1.5rem;
+  border-radius: 32px;
   background: #fff;
   color: var(--ow-ink);
 }
 .ow-dialog::backdrop {
-  background: rgb(51 23 3 / 60%);
+  background: rgb(43 20 8 / 60%);
 }
 .ow-dialog h2 {
   padding-right: 2.75rem;
-  font-size: 1.35rem;
+  font-size: 1.5rem;
   font-weight: 800;
-  line-height: 1.2;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
 }
 .ow-dialog p {
-  margin: 0.4rem 0 1rem;
+  margin: 0.5rem 0 1.1rem;
 }
 .ow-dialog .ow-dialog-close {
   position: absolute;
-  top: 0.75rem;
-  right: 0.75rem;
+  top: 1rem;
+  right: 1rem;
   display: grid;
   place-items: center;
   width: 2.75rem;
@@ -581,41 +773,54 @@
   width: 100%;
   min-height: 3rem;
   margin-top: 0.5rem;
-  color: var(--ow-brand);
   font-weight: 700;
 }
 
+@media (max-width: 379px) {
+  .ow-row-item img {
+    width: 62px;
+    height: 62px;
+  }
+}
 @media (max-width: 359px) {
   .order-wizard .ow-row-item img {
     width: 44px;
     height: 44px;
+    border-radius: 13px;
+  }
+  .ow-usual img {
+    width: 60px;
+    height: 60px;
   }
 }
 @media (max-width: 639px) {
-  /* After the food is picked there is only the question, no menus. */
+  /* After the food is picked there is only the question, no menus. The logo
+     stays above the photos, as the way out of an order. */
   .order-page:has(.is-focused) > header,
-  body:has(.order-wizard.is-focused) nav[aria-label="Mobile Navigation"] {
+  body:has(.is-ordering) nav[aria-label="Mobile Navigation"] {
     display: none;
   }
-  .order-page:has(.is-focused) {
+  .order-page:has(.is-ordering) {
     --order-nav-height: 0px;
   }
   .order-wizard.is-focused {
     padding-top: 0;
-    padding-bottom: 7rem;
+    padding-bottom: 7.5rem;
   }
   .order-wizard:has(.ow-bar .ow-quantity) {
-    padding-bottom: 11rem;
+    padding-bottom: 12rem;
   }
   .is-focused .ow-top {
     position: sticky;
     top: 0;
     z-index: 10;
-    min-height: 4.25rem;
-    background: #fff;
+    margin-inline: -1rem;
+    padding-inline: 1rem;
+    min-height: 4.5rem;
+    background: var(--ow-page);
   }
-  .is-focused .ow-bar {
-    padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  .is-ordering .ow-bar {
+    padding-bottom: calc(0.8rem + env(safe-area-inset-bottom, 0px));
   }
   /* The bar floats over the page, so leave room for a message in it. */
   .order-wizard:has(.ow-bar .ow-message) {
@@ -626,8 +831,10 @@
     inset-inline: 0;
     bottom: var(--order-nav-height);
     margin: 0;
-    padding: 0.6rem 1rem;
-    border-top: 1px solid var(--ow-line);
+    padding: 0.8rem 1rem;
+    border-radius: 28px 28px 0 0;
+    background: #fff;
+    box-shadow: 0 -12px 30px -14px #2b140840;
   }
 }
 @media (min-width: 640px) {

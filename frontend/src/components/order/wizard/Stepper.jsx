@@ -16,7 +16,10 @@ export default function Stepper({ count, name, onChange, onRemove, min = 1, max 
       >
         {canRemove ? <Trash2 aria-hidden="true" /> : <Minus aria-hidden="true" />}
       </button>
-      <span aria-live="polite">{count}</span>
+      <span aria-live="polite">
+        {/* A new key per number replays its little jump. */}
+        <b key={count}>{count}</b>
+      </span>
       <button
         type="button"
         onClick={() => onChange(count + 1)}

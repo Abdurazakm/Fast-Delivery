@@ -1,4 +1,4 @@
-import { ShoppingBag } from "lucide-react";
+import { Check, ShoppingBag } from "lucide-react";
 import FoodCard from "../../FoodCard";
 import WizardScreen from "./WizardScreen";
 import OptionTags from "./OptionTags";
@@ -6,6 +6,7 @@ import Stepper from "./Stepper";
 import {
   getSizeName,
   hasTopping,
+  SPECIAL_EXTRA,
   TOPPINGS,
   toggleTopping,
 } from "./choices";
@@ -18,7 +19,6 @@ import {
   getItemsTotal,
   getItemUnitPrice,
   getLineTotal,
-  isPlainFood,
   isSandwich,
 } from "../../../utils/orderItems";
 import { itemPhoto } from "../../../utils/foodPhotos";
@@ -76,7 +76,7 @@ export function FoodScreen({
               <small>Sold out today: {[...new Set(usualSoldOut)].join(", ")}</small>
             )}
           </span>
-          <b>{getItemsTotal(usual, pricing)}</b>
+          <b className="ow-usual-price">{getItemsTotal(usual, pricing)} Birr</b>
         </button>
       )}
       <div className="food-grid">
@@ -99,14 +99,16 @@ export function FoodScreen({
 function Sizes({ item, sizes, pricing, onChange }) {
   return (
     <div className="ow-sizes" role="group" aria-label="Size">
-      {sizes.map(({ label, options, isChosen }) => (
+      {sizes.map(({ label, note, options, isChosen }) => (
         <button
           key={label}
           type="button"
           aria-pressed={isChosen}
           onClick={() => onChange({ ...item, ...options })}
         >
+          {isChosen && <Check aria-hidden="true" />}
           <b>{label}</b>
+          {note && <small>{note}</small>}
           {getItemUnitPrice({ ...buildDefaultItem(item.foodType), ...options }, pricing)} Birr
         </button>
       ))}
@@ -123,6 +125,7 @@ function SandwichOptions({ item, pricing, onChange }) {
         onChange={onChange}
         sizes={["normal", "special"].map((ertibType) => ({
           label: getSizeName({ ertibType }),
+          note: ertibType === "special" && `with ${SPECIAL_EXTRA}`,
           options: { ertibType },
           isChosen: getSizeName(item) === getSizeName({ ertibType }),
         }))}
@@ -136,7 +139,7 @@ function SandwichOptions({ item, pricing, onChange }) {
             role="switch"
             aria-checked={isOn}
             aria-label={topping.label}
-            className={`ow-answer ow-topping ${isOn ? topping.key : ""}`}
+            className={`ow-answer ow-topping ${topping.key}`}
             onClick={() => onChange(toggleTopping(item, topping))}
           >
             <b>{topping.label}</b>
@@ -191,14 +194,19 @@ const OPTIONS = {
   fetira: FetiraOptions,
 };
 
+// What is counted, where "How many?" alone could mean the eggs or the donuts.
+const COUNTED = { donut: " packs", fetira: " Fetira" };
+
 /** One food on one page: how it is made, how many, and Add. */
 export function ItemScreen({ item, isChange, pricing, onChange, onDone, frame }) {
   const { foodType } = item;
   const name = FOOD_TYPE_LABELS[foodType];
   const Options = OPTIONS[foodType];
+  // The toppings fill the page, so there the number sits beside the button.
+  const isInBar = isSandwich(foodType);
   const quantity = (
-    <div className={`ow-quantity ${isPlainFood(foodType) ? "is-big" : ""}`}>
-      <b>How many{foodType === "donut" ? " packs" : ""}?</b>
+    <div className={`ow-quantity ${isInBar ? "" : "is-big"}`}>
+      <b>How many{COUNTED[foodType]}?</b>
       <Stepper
         name={name}
         count={Number(item.quantity) || 1}
@@ -213,19 +221,15 @@ export function ItemScreen({ item, isChange, pricing, onChange, onDone, frame })
       title={`Your ${name}`}
       bar={
         <>
-          {Options && quantity}
+          {isInBar && quantity}
           <button type="button" className="ow-main-button" onClick={onDone}>
             {isChange ? "Save" : "Add"} · {getLineTotal(item, pricing)} Birr
           </button>
         </>
       }
     >
-      {/* With nothing else to choose, the number gets the page to itself. */}
-      {Options ? (
-        <Options item={item} pricing={pricing} onChange={onChange} />
-      ) : (
-        quantity
-      )}
+      {Options && <Options item={item} pricing={pricing} onChange={onChange} />}
+      {!isInBar && quantity}
     </WizardScreen>
   );
 }

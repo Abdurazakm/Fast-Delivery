@@ -1485,6 +1485,10 @@ function OrderPage({ user: propUser, editCode: requestedEditCode, addsBasket }) 
       ) {
         setDuplicateOrderHint(duplicatePayload.existingOrder || null);
         setMessage("");
+      } else if (err.isAxiosError && !err.response) {
+        setMessage("No connection. Check your internet and try again.");
+      } else if (err.response?.status >= 500) {
+        setMessage("Something went wrong on our side. Please try again.");
       } else {
         setMessage(
           err.response?.data?.message ||

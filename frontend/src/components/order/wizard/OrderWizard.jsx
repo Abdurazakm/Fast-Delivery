@@ -234,9 +234,13 @@ export default function OrderWizard({
     ),
   };
 
+  // On phones the bottom menu is there only until the first food is chosen.
+  const isFood = step.screen === "food";
+  const isOrdering = !isFood || items.length > 0;
+
   return (
     <div
-      className={`order-wizard ${step.screen === "food" ? "" : "is-focused"}`}
+      className={`order-wizard ${isFood ? "" : "is-focused"} ${isOrdering ? "is-ordering" : ""}`}
       ref={root}
       key={stepName}
     >
