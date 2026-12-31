@@ -352,7 +352,7 @@ export default function PaymentInstructionsCard({
           <p className="text-xs text-emerald-900 font-medium px-1 leading-relaxed">
             Please have <strong>{currentTotal.toFixed(0)} Birr</strong> cash
             ready when your runner arrives at{" "}
-            {order?.location || "your dorm room"}.
+            {order?.location || "your block"}.
           </p>
         </div>
       </div>

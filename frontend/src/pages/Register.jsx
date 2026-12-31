@@ -139,7 +139,7 @@ export default function Register({ onLoginSuccess }) {
             </div>
 
             <h1 className="text-4xl xl:text-5xl font-black text-gray-950 tracking-tight leading-[1.15]">
-              Get Delicious Food Delivered to Your Dorm Room.
+              Get Delicious Food Delivered to Your Dorm Block.
             </h1>
 
             <p className="text-sm text-gray-600 leading-relaxed font-medium">
@@ -162,7 +162,7 @@ export default function Register({ onLoginSuccess }) {
                   <MapPin className="w-5 h-5" />
                 </div>
                 <div>
-                  <h4 className="text-xs font-black text-gray-950">Saved Campus Block & Room</h4>
+                  <h4 className="text-xs font-black text-gray-950">Saved Campus Block</h4>
                   <p className="text-[11px] text-gray-500 font-medium">Auto-populates on every order for fast, hassle-free checkout.</p>
                 </div>
               </div>
@@ -264,10 +264,10 @@ export default function Register({ onLoginSuccess }) {
               </p>
             </div>
 
-            {/* AASTU Dorm Block & Room (Autocomplete matching Orders and Profile) */}
+            {/* AASTU Dorm Block (Autocomplete matching Orders and Profile) */}
             <div>
               <label className="block text-xs font-extrabold text-gray-800 mb-1.5">
-                AASTU Dorm Block & Room <span className="text-gray-400 font-normal">(Optional)</span>
+                AASTU Dorm Block <span className="text-gray-400 font-normal">(Optional)</span>
               </label>
               <div className="relative">
                 <MapPin className="w-5 h-5 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -277,7 +277,7 @@ export default function Register({ onLoginSuccess }) {
                   name="block"
                   value={formData.block}
                   onChange={handleChange}
-                  placeholder="e.g. Block 14, Room 204"
+                  placeholder="e.g. Block 14"
                   className="w-full pl-11 pr-4 py-3 min-h-[48px] rounded-xl border-2 border-gray-200 text-base sm:text-sm font-semibold text-gray-950 bg-white placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-amber-400 focus:border-amber-400 transition"
                 />
                 <datalist id="registerBlockOptions">

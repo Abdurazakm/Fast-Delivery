@@ -17,7 +17,7 @@ const pricing = {
 const customer = {
   customerName: "Test Customer",
   phone: "0911234567",
-  location: "Block 14, Room 204",
+  location: "Block 14",
 };
 const ertib = {
   foodType: "ertib",
@@ -144,7 +144,9 @@ test("a first order asks only for the block and the phone number", async ({ page
   await expect(title(page)).toHaveText("Which block?");
   await button(page, "Block 14").click();
   await expect(title(page)).toHaveText("Phone number");
-  for (const digit of "0911234567") await button(page, digit).click();
+  // The number is ready to be typed, with no tap on the box first.
+  await expect(page.getByLabel("Phone number")).toBeFocused();
+  await page.keyboard.type("0911234567");
   // The last digit opens the order by itself.
   await expect(title(page)).toHaveText("Check your order");
   const payload = await order(page, ["Order · 50 Birr cash"]);
@@ -335,15 +337,89 @@ test("the phone screen explains a wrong start and takes a typed number", async (
   await page.goto("/order");
   await pickErtib(page);
   await expect(page.getByText("Start with 09 or 07")).toBeVisible();
-  for (const digit of "05") await button(page, digit).click();
+  await page.keyboard.type("05");
   await expect(page.getByRole("alert")).toHaveText("Start with 09 or 07");
-  await button(page, "Delete").click();
-  await button(page, "9").click();
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type("9");
   await expect(page.getByText("8 more numbers")).toBeVisible();
+  await expect(button(page, "Next")).toBeDisabled();
   await expect(page.getByRole("alert")).toHaveCount(0);
   await page.getByLabel("Phone number").fill("+251 711 234 567");
   await expect(title(page)).toHaveText("Check your order");
   await expect(button(page, /0711 234 567/)).toBeVisible();
+});
+
+test("the phone's own keyboard opens, and its suggestion fills in the number", async ({ page }) => {
+  await setup(page, { saved: { ...customer, phone: "" } });
+  await page.goto("/order");
+  // An iPhone opens the keyboard only if the box is chosen during the tap itself.
+  await page.evaluate(() => {
+    let isTap = false;
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => { isTap = false; };
+    addEventListener("click", () => { isTap = true; port2.postMessage(""); }, true);
+    addEventListener("focusin", ({ target }) => {
+      if (target.matches("input")) window.chosenDuringTap = isTap;
+    });
+  });
+  await pickErtib(page);
+  const phone = page.getByLabel("Phone number");
+  await expect(phone).toBeFocused();
+  expect(await page.evaluate(() => window.chosenDuringTap)).toBe(true);
+  await expect(phone).toHaveAttribute("type", "tel");
+  await expect(phone).toHaveAttribute("autocomplete", "tel");
+  await expect(phone).not.toHaveAttribute("inputmode"); // "none" keeps the keyboard closed.
+  await page.keyboard.type("09");
+  await phone.fill("+251911234567"); // One tap on a suggestion.
+  await expect(title(page)).toHaveText("Check your order");
+  await expect(button(page, /0911 234 567/)).toBeVisible();
+});
+
+test("one wrong digit in the middle of the number can be corrected", async ({ page }) => {
+  await setup(page, { saved: { ...customer, phone: "" } });
+  await page.goto("/order");
+  await pickErtib(page);
+  const phone = page.getByLabel("Phone number");
+  await page.keyboard.type("091923456");
+  await expect(phone).toHaveValue("0919 234 56");
+  for (let i = 0; i < 7; i++) await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Backspace");
+  await expect(phone).toHaveValue("0912 345 6");
+  await page.keyboard.type("12");
+  await expect(title(page)).toHaveText("Check your order");
+  await expect(button(page, /0911 223 456/)).toBeVisible();
+});
+
+test("an open keyboard covers nothing on the phone screen", async ({ page }) => {
+  // A cheap phone: 560 px high, and its keyboard takes about 260 of them.
+  await page.setViewportSize({ width: 360, height: 560 });
+  await setup(page);
+  await page.goto("/order");
+  await pickErtib(page);
+  await button(page, /0911 234 567/).click();
+  await expect(title(page)).toHaveText("Phone number");
+  const box = await button(page, "Keep this number").boundingBox();
+  expect(box.y + box.height).toBeLessThan(300);
+});
+
+test("only the block is asked, and a room saved earlier is left out", async ({ page }) => {
+  const old = { ...customer, location: "Block 14, Room 204" };
+  await setup(page, { saved: old, lastOrder: { ...old, items: [ertib] } });
+  await page.route("**/api/orders/track/*/edit", (route) =>
+    route.fulfill({ json: { ...old, items: [ertib], paymentMethod: "cod" } }));
+  const block = button(page, /^Block 14 Arrives/);
+  await page.goto("/order?edit=FD-123456");
+  await expect(block).toBeVisible();
+  await page.goto("/order");
+  await button(page, /^Your usual/).click();
+  await expect(block).toBeVisible();
+  await block.click();
+  await expect(title(page)).toHaveText("Which block?");
+  await expect(button(page, "Block 14")).toHaveAttribute("aria-current", "true");
+  await expect(page.locator("main")).not.toContainText(/room/i);
+  await button(page, "Block 14").click();
+  const payload = await order(page, ["Order · 50 Birr cash"]);
+  expect(payload.location).toBe("Block 14");
 });
 
 test("changing an item back to a matching one joins the two rows", async ({ page }) => {
@@ -448,27 +524,21 @@ test("removing the last food goes back to the photos", async ({ page }) => {
   await expect(button(page, /^Back to your order/)).toHaveCount(0);
 });
 
-test("block, room, another place and phone can each be changed", async ({ page }) => {
+test("block, another place and phone can each be changed", async ({ page }) => {
   await setup(page, { basket: [ertib] });
   await page.goto("/order");
   await button(page, /^Back to your order/).click();
-  await button(page, /Block 14, Room 204/).click();
-  await button(page, "Block 14").click();
-  await expect(button(page, /Block 14, Room 204/)).toBeVisible();
-  await button(page, /Block 14, Room 204/).click();
+  await button(page, /^Block 14 /).click();
   await button(page, "Block 7").click();
   await expect(button(page, /^Block 7 Arrives .* Delivery included *Change$/)).toBeVisible();
-  await button(page, /^Block 7 .*Delivery included/).click();
-  await button(page, "Add room number").click();
-  for (const digit of "31") await button(page, digit).click();
-  await button(page, "Save").click();
   await button(page, /0911 234 567/).click();
   await button(page, "Keep this number").click();
   // Typing starts a new number, with nothing to delete first.
   await button(page, /0911 234 567/).click();
-  for (const digit of "0911234568") await button(page, digit).click();
+  await expect(page.getByLabel("Phone number")).toBeFocused();
+  await page.keyboard.type("0911234568");
   await expect(button(page, /0911 234 568/)).toBeVisible();
-  await button(page, /Block 7, Room 31/).click();
+  await button(page, /^Block 7 /).click();
   await button(page, "Another place").click();
   await page.getByLabel("Your place on campus").fill("Main library");
   await page.keyboard.press("Enter");
@@ -482,7 +552,7 @@ test("changing a sent order keeps its payment and saves with PUT", async ({ page
   await expect(title(page)).toHaveText("Change your order");
   await expect(page.getByRole("listitem")).toHaveCount(1);
   await expect(button(page, /^Telebirr or bank/)).toHaveAttribute("aria-pressed", "true");
-  await button(page, /Block 14, Room 204/).click();
+  await button(page, /^Block 14 /).click();
   await button(page, "Block 2").click();
   let request;
   await page.route("**/api/orders/track/FD-123456", async (route) => {
@@ -567,7 +637,8 @@ test("a number that already has an order leads to another number, without showin
   await button(page, "Change phone number").click();
   await expect(title(page)).toHaveText("Phone number");
   await expect(dialog).toHaveCount(0);
-  for (const digit of "0911234568") await button(page, digit).click();
+  await expect(page.getByLabel("Phone number")).toBeFocused();
+  await page.keyboard.type("0911234568");
   await expect(title(page)).toHaveText("Check your order");
   const payload = await order(page, ["Order · 20 Birr cash"]);
   expect(payload.phone).toBe("0911234568");
@@ -596,7 +667,7 @@ test("the time the food arrives is shown before ordering", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-11-02T12:00:00Z"));
   await page.goto("/order");
   await button(page, /^Back to your order/).click();
-  await expect(button(page, /^Block 14, Room 204 Arrives 7:00 – 8:00 PM Delivery included/)).toBeVisible();
+  await expect(button(page, /^Block 14 Arrives 7:00 – 8:00 PM Delivery included/)).toBeVisible();
 });
 
 test("a failed order shows why and can be sent again", async ({ page }) => {
@@ -706,9 +777,6 @@ for (const width of [320, 375, 430, 768, 1280]) {
     await page.getByLabel("Phone number").fill("0911234567");
     await button(page, "One more Ertib").click();
     await check("order");
-    await button(page, /^Block 14.* Delivery included/).click();
-    await button(page, "Add room number").click();
-    await check("room");
     await page.goto("/order?food=sambusa");
     await expect(button(page, "One more Sambusa")).toBeVisible();
     await check("counter");

@@ -494,7 +494,7 @@
   color: #fff;
 }
 
-/* Block, phone and room */
+/* Block and phone */
 .ow-blocks {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -512,8 +512,7 @@
   grid-column: 1 / -1;
   font-size: 1.05rem;
 }
-.ow-blocks button:active,
-.ow-pad button:active {
+.ow-blocks button:active {
   background: var(--ow-orange);
 }
 .order-wizard .ow-blocks .is-current {
@@ -535,7 +534,7 @@
   display: block;
   width: 100%;
   min-height: 4.75rem;
-  margin: 0.25rem 0 0.5rem;
+  margin: 0.25rem 0 0.75rem;
   border: 0;
   border-radius: 24px;
   background: #fff;
@@ -551,7 +550,8 @@
 .ow-number:focus-visible {
   box-shadow: 0 0 0 3px var(--ow-orange);
 }
-.ow-input::placeholder {
+.ow-input::placeholder,
+.ow-number::placeholder {
   color: #857061;
   font-weight: 500;
   opacity: 1;
@@ -573,26 +573,6 @@
   border-radius: 18px;
   background: #e2f2d6;
   font-weight: 700;
-}
-.ow-pad {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.6rem;
-}
-.ow-pad button {
-  display: grid;
-  place-items: center;
-  min-height: clamp(3.5rem, 9vh, 4.5rem);
-  border-radius: 24px;
-  background: #fff;
-  box-shadow: var(--ow-shadow);
-  font-size: 1.7rem;
-  font-weight: 700;
-  touch-action: manipulation;
-}
-.ow-pad button[aria-label="Delete"] {
-  background: none;
-  box-shadow: none;
 }
 
 /* Your order */
@@ -858,10 +838,6 @@
   }
   .ow-blocks {
     grid-template-columns: repeat(7, minmax(0, 1fr));
-  }
-  .ow-pad {
-    max-width: 24rem;
-    margin-inline: auto;
   }
 }
 

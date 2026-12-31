@@ -1,38 +1,16 @@
-import { useState } from "react";
-import { Delete } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
 import WizardScreen from "./WizardScreen";
 import {
-  buildLocation,
   formatPhone,
+  getBlock,
   isValidPhone,
-  parseLocation,
   toLocalPhone,
 } from "../../../utils/customerDetails";
 
 const BLOCKS = Array.from({ length: 28 }, (_, i) => i + 1);
 
-/** Big number buttons, so the phone's keyboard never has to open. */
-function NumberPad({ onDigit, onDelete }) {
-  return (
-    <div className="ow-pad">
-      {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((digit) => (
-        <button key={digit} type="button" onClick={() => onDigit(String(digit))}>
-          {digit}
-        </button>
-      ))}
-      <span />
-      <button type="button" onClick={() => onDigit("0")}>
-        0
-      </button>
-      <button type="button" onClick={onDelete} aria-label="Delete">
-        <Delete aria-hidden="true" />
-      </button>
-    </div>
-  );
-}
-
-export function BlockScreen({ location, onPick, onOther, onRoom, frame }) {
-  const { block, room } = parseLocation(location);
+export function BlockScreen({ location, onPick, onOther, frame }) {
+  const block = getBlock(location);
   const isOtherPlace = Boolean(location?.trim()) && !block;
 
   return (
@@ -45,8 +23,7 @@ export function BlockScreen({ location, onPick, onOther, onRoom, frame }) {
             className={number === block ? "is-current" : ""}
             aria-label={`Block ${number}`}
             aria-current={number === block || undefined}
-            // Keep the room when the same block is tapped again.
-            onClick={() => onPick(buildLocation(number, number === block ? room : ""))}
+            onClick={() => onPick(`Block ${number}`)}
           >
             {number}
           </button>
@@ -58,20 +35,13 @@ export function BlockScreen({ location, onPick, onOther, onRoom, frame }) {
         >
           Another place
         </button>
-        {block && (
-          <button type="button" className="is-wide" onClick={onRoom}>
-            {room ? `Change room ${room}` : "Add room number"}
-          </button>
-        )}
       </div>
     </WizardScreen>
   );
 }
 
 export function PlaceScreen({ location, onSave, frame }) {
-  const [place, setPlace] = useState(
-    parseLocation(location).block ? "" : location || "",
-  );
+  const [place, setPlace] = useState(getBlock(location) ? "" : location || "");
 
   return (
     <WizardScreen {...frame} title="Where are you?">
@@ -98,11 +68,26 @@ export function PlaceScreen({ location, onSave, frame }) {
   );
 }
 
+/**
+ * Uses the phone's own keyboard, which can suggest the customer's number. The
+ * button is right under the number, because the keyboard covers the bottom.
+ */
 export function PhoneScreen({ phone, onSave, frame }) {
   const [digits, setDigits] = useState(() => toLocalPhone(phone));
+  const input = useRef(null);
+  const cursor = useRef(null);
 
-  const enter = (value) => {
+  // Adding the spaces would move the cursor away from a digit in the middle.
+  useLayoutEffect(() => {
+    if (cursor.current === null) return;
+    input.current.setSelectionRange(cursor.current, cursor.current);
+    cursor.current = null;
+  }, [digits]);
+
+  const enter = ({ value, selectionStart }) => {
     const next = toLocalPhone(value);
+    const before = toLocalPhone(value.slice(0, selectionStart)).length;
+    cursor.current = formatPhone(next.slice(0, before)).length;
     setDigits(next);
     // Move on by itself at the last digit.
     if (isValidPhone(next) && next !== digits) onSave(next);
@@ -112,88 +97,43 @@ export function PhoneScreen({ phone, onSave, frame }) {
   const missing = 10 - digits.length;
 
   return (
-    <WizardScreen
-      {...frame}
-      title="Phone number"
-      bar={
-        isComplete && (
-          <button
-            type="button"
-            className="ow-main-button"
-            onClick={() => onSave(digits)}
-          >
-            Keep this number
-          </button>
-        )
-      }
-    >
-      <input
-        data-first-focus
-        className="ow-number"
-        type="tel"
-        inputMode="none"
-        autoComplete="tel"
-        aria-label="Phone number"
-        aria-describedby="phone-hint"
-        value={formatPhone(digits)}
-        onChange={(event) => enter(event.target.value)}
-      />
-      <p
-        id="phone-hint"
-        className={`ow-hint ${isWrongStart ? "is-wrong" : ""}`}
-        role={isWrongStart ? "alert" : undefined}
+    <WizardScreen {...frame} title="Phone number">
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (isComplete) onSave(digits);
+        }}
       >
-        {isWrongStart || !digits
-          ? "Start with 09 or 07"
-          : isComplete
-            ? "Type a new number to change it"
-            : `${missing} more number${missing > 1 ? "s" : ""}`}
-      </p>
-      <NumberPad
-        // A full number is replaced, so nobody has to delete it digit by digit.
-        onDigit={(digit) => enter(isComplete ? digit : digits + digit)}
-        onDelete={() => setDigits(digits.slice(0, -1))}
-      />
-    </WizardScreen>
-  );
-}
-
-export function RoomScreen({ location, onSave, frame }) {
-  const { block, room: savedRoom } = parseLocation(location);
-  const [room, setRoom] = useState(savedRoom);
-  const [isTouched, setIsTouched] = useState(false);
-  const enter = (value) => {
-    setIsTouched(true);
-    setRoom(value.replace(/[^\w-]/g, "").slice(0, 6));
-  };
-
-  return (
-    <WizardScreen
-      {...frame}
-      title="Room number"
-      bar={
-        <button
-          type="button"
-          className="ow-main-button"
-          onClick={() => onSave(buildLocation(block, room))}
+        <input
+          ref={input}
+          data-first-focus
+          className="ow-number"
+          type="tel"
+          name="phone"
+          autoComplete="tel"
+          aria-label="Phone number"
+          aria-describedby="phone-hint"
+          placeholder="Your number"
+          value={formatPhone(digits)}
+          onChange={(event) => enter(event.target)}
+          // Typing replaces a saved number, so nobody has to delete it first.
+          onFocus={(event) => event.target.select()}
+        />
+        <p
+          id="phone-hint"
+          className={`ow-hint ${isWrongStart ? "is-wrong" : ""}`}
+          role={isWrongStart ? "alert" : undefined}
         >
-          Save
+          {isWrongStart || !digits
+            ? "Start with 09 or 07"
+            : isComplete
+              ? "Type a new number to change it"
+              : `${missing} more number${missing > 1 ? "s" : ""}`}
+        </p>
+        <button type="submit" className="ow-main-button" disabled={!isComplete}>
+          {isComplete ? "Keep this number" : "Next"}
         </button>
-      }
-    >
-      <input
-        data-first-focus
-        className="ow-number"
-        inputMode="none"
-        autoComplete="off"
-        aria-label="Room number"
-        value={room}
-        onChange={(event) => enter(event.target.value)}
-      />
-      <NumberPad
-        onDigit={(digit) => enter(isTouched ? room + digit : digit)}
-        onDelete={() => enter(room.slice(0, -1))}
-      />
+      </form>
     </WizardScreen>
   );
 }

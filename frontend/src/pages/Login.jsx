@@ -97,7 +97,7 @@ export default function Login({ onLoginSuccess }) {
             </h1>
 
             <p className="text-sm text-gray-600 leading-relaxed font-medium">
-              Order your favorite Leyla Ertib, hot layered Fetira, crispy Sambusa and fresh doughnuts without leaving your room. Delivery riders bring orders straight to your dorm gate across Blocks 1–28.
+              Order your favorite Leyla Ertib, hot layered Fetira, crispy Sambusa and fresh doughnuts without leaving your block. Delivery riders bring orders straight to your dorm gate across Blocks 1–28.
             </p>
 
             <div className="space-y-3 pt-2">
@@ -116,7 +116,7 @@ export default function Login({ onLoginSuccess }) {
                   <MapPin className="w-5 h-5" />
                 </div>
                 <div>
-                  <h4 className="text-xs font-black text-gray-950">Saved Campus Block & Room</h4>
+                  <h4 className="text-xs font-black text-gray-950">Saved Campus Block</h4>
                   <p className="text-[11px] text-gray-500 font-medium">One-tap address auto-fill for lightning checkout.</p>
                 </div>
               </div>
@@ -284,7 +284,7 @@ export default function Login({ onLoginSuccess }) {
               Saved Address
             </span>
             <span className="text-[10px] text-gray-400 block font-medium">
-              Auto Room Fill
+              Auto Block Fill
             </span>
           </div>
 

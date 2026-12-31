@@ -23,16 +23,18 @@ export function formatPhone(value) {
     .join(" ");
 }
 
-/** "Block 14, Room 204" becomes { block: 14, room: "204" }. */
-export function parseLocation(location) {
-  const text = String(location || "").trim();
+/** The number in "Block 14", also when an older address has a room after it. */
+export function getBlock(location) {
   const match =
-    /^block\s*(\d{1,2})(?:[\s,]+(?:room\s*)?(.+))?$/i.exec(text) ||
-    /^(\d{1,2})$/.exec(text);
+    /^(?:block\s*)?(\d{1,2})(?:[\s,/]+(?:room\b.*|[a-z]?\d[\w-]*))?$/i.exec(
+      String(location || "").trim(),
+    );
   const block = Number(match?.[1]);
-  if (!match || block < 1 || block > 28) return { block: null, room: "" };
-  return { block, room: match[2] || "" };
+  return block >= 1 && block <= 28 ? block : null;
 }
 
-export const buildLocation = (block, room) =>
-  room ? `Block ${block}, Room ${room}` : `Block ${block}`;
+/** Food comes to the block, so a room number that was saved earlier is left out. */
+export function toBlockAddress(location) {
+  const block = getBlock(location);
+  return block ? `Block ${block}` : location || "";
+}

@@ -33,6 +33,7 @@ import ConnectionProblem from "../components/ConnectionProblem";
 import TrackingInfoCard from "./TrackingInfoCard";
 import NotificationBell from "../components/NotificationBell";
 import Navbar from "../components/Navbar";
+import { toBlockAddress } from "../utils/customerDetails";
 import {
   getPushNotificationStatus,
   enablePushNotificationsNow,
@@ -117,7 +118,7 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
       setLoadFailed(false);
       setUser(account);
       setNameInput(account.name || "");
-      setBlockInput(account.block || "");
+      setBlockInput(toBlockAddress(account.block));
 
       // Fetch user stats
       try {
@@ -399,7 +400,7 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
                       <span>•</span>
                       <span className="flex items-center gap-1">
                         <Building className="w-3.5 h-3.5 text-gray-400" />
-                        <span>{user?.block || "No Block Set"}</span>
+                        <span>{toBlockAddress(user?.block) || "No Block Set"}</span>
                       </span>
                       <span>•</span>
                       <span className="flex items-center gap-1">
@@ -447,7 +448,7 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
                     </div>
                     <div>
                       <label className="font-bold text-gray-700 block mb-1">
-                        Default Dorm Block & Room
+                        Default Dorm Block
                       </label>
                       <div className="relative">
                         <MapPin className="w-4 h-4 text-gray-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -456,7 +457,7 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
                           type="text"
                           value={blockInput}
                           onChange={(e) => setBlockInput(e.target.value)}
-                          placeholder="e.g. Block 14, Room 204"
+                          placeholder="e.g. Block 14"
                           className="w-full pl-9 pr-3 py-2 rounded-xl border border-gray-200 bg-white text-gray-900 font-bold placeholder:text-gray-400 placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-amber-400"
                         />
                         <datalist id="profileEditBlockOptions">
@@ -863,7 +864,7 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
             <form onSubmit={handleUpdateProfile} className="space-y-4 pt-2">
               <div className="space-y-1">
                 <label className="text-xs font-bold text-gray-700 block">
-                  AASTU Dorm Block & Room
+                  AASTU Dorm Block
                 </label>
                 <div className="relative">
                   <MapPin className="w-5 h-5 text-gray-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -872,7 +873,7 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
                     type="text"
                     value={blockInput}
                     onChange={(e) => setBlockInput(e.target.value)}
-                    placeholder="e.g. Block 14, Room 204"
+                    placeholder="e.g. Block 14"
                     className="w-full pl-11 pr-4 py-3 min-h-[48px] rounded-xl border-2 border-gray-200 text-base sm:text-sm font-semibold text-gray-950 bg-white placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-amber-400 focus:border-amber-400 transition"
                   />
                   <datalist id="profileTabBlockOptions">
@@ -884,14 +885,6 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
                 <p className="text-[11px] text-gray-400 font-medium">
                   Delivery riders bring your food directly to this dorm block gate or entrance.
                 </p>
-              </div>
-
-              <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200/70 flex items-start gap-2.5 text-xs text-amber-900 font-medium">
-                <MapPin className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-                <span>
-                  Tip: When placing an order, you can also include specific instructions like
-                  "Call when at gate" or your room number in the order note field.
-                </span>
               </div>
 
               <button

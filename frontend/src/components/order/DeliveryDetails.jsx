@@ -271,8 +271,8 @@ export default function DeliveryDetails({
                   className="block text-xs sm:text-sm font-extrabold text-gray-800 mb-1.5"
                 >
                   {isUserAdmin
-                    ? "Customer Dorm Block & Room"
-                    : "AASTU Dorm Block & Room"}
+                    ? "Customer Dorm Block"
+                    : "AASTU Dorm Block"}
                 </label>
                 <div className="relative">
                   <MapPin className="w-5 h-5 text-gray-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -288,11 +288,7 @@ export default function DeliveryDetails({
                         ? "customer-location-error"
                         : undefined
                     }
-                    placeholder={
-                      isUserAdmin
-                        ? "e.g. Block 14, Room 204"
-                        : "e.g. Block 14, Room 204"
-                    }
+                    placeholder="e.g. Block 14"
                     value={customer.location}
                     onChange={handleCustomerChange}
                     className={`w-full pl-11 pr-4 py-3 min-h-[48px] rounded-xl border-2 text-base sm:text-sm font-semibold text-gray-950 bg-white placeholder:text-gray-400 focus:outline-none focus:ring-2 transition ${

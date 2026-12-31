@@ -48,7 +48,7 @@ import {
   FOOD_TYPES,
   getItemUnitPrice,
 } from "../utils/orderItems";
-import { toServerPhone } from "../utils/customerDetails";
+import { toBlockAddress, toServerPhone } from "../utils/customerDetails";
 import { getDeliveryWindow } from "../utils/deliveryTime";
 import { getOrderCodes, rememberOrderCode } from "../utils/orderCodes";
 
@@ -78,12 +78,12 @@ const getSavedCustomer = (account) => {
   return {
     customerName: account?.name || guest?.customerName || "",
     phone: account?.phone || guest?.phone || lastOrder?.phone || "",
-    location:
+    location: toBlockAddress(
       account?.location ||
-      account?.block ||
-      guest?.location ||
-      lastOrder?.location ||
-      "",
+        account?.block ||
+        guest?.location ||
+        lastOrder?.location,
+    ),
   };
 };
 
@@ -865,7 +865,7 @@ function OrderPage({ user: propUser, editCode: requestedEditCode, addsBasket }) 
         setCustomer({
           customerName: order.customerName || "",
           phone: order.phone || "",
-          location: order.location || "",
+          location: toBlockAddress(order.location),
         });
 
         if (order.paymentMethod) {
@@ -1197,7 +1197,7 @@ function OrderPage({ user: propUser, editCode: requestedEditCode, addsBasket }) 
           ? "your name"
           : firstField === "phone"
             ? "a valid phone number"
-            : "your AASTU dorm block / room";
+            : "your AASTU dorm block";
       setMessage(`Please provide ${friendlyName} for delivery.`);
 
       setTimeout(() => {
@@ -1603,7 +1603,7 @@ function OrderPage({ user: propUser, editCode: requestedEditCode, addsBasket }) 
     const details = {
       customerName: lastOrderPreset.customerName || customer.customerName,
       phone: lastOrderPreset.phone || customer.phone,
-      location: lastOrderPreset.location || customer.location,
+      location: toBlockAddress(lastOrderPreset.location) || customer.location,
     };
     setItems(
       usualItems

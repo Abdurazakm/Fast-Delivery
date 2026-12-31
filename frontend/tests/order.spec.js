@@ -21,7 +21,7 @@ const pricing = {
 const customer = {
   customerName: "Test Customer",
   phone: "0911234567",
-  location: "Block 14, Room 204",
+  location: "Block 14",
 };
 const ertib = {
   foodType: "ertib",
@@ -47,7 +47,7 @@ const openStaffForm = async (page, path = "/order") => {
 };
 const fillDelivery = async (page) => {
   await page.getByLabel("Customer Phone Number").fill(customer.phone);
-  await page.getByLabel("Customer Dorm Block & Room").fill(customer.location);
+  await page.getByLabel("Customer Dorm Block").fill(customer.location);
 };
 const confirmOrder = async (page) => {
   let payload;
@@ -190,7 +190,7 @@ test("different configurations remain separate and identical configurations merg
 test("staff edit of an order keeps its details, payment and phone format", async ({ page }) => {
   await openStaffForm(page, "/order?edit=FD-123456");
   await expect(page.getByLabel("Customer Phone Number")).toHaveValue(customer.phone);
-  await page.getByLabel("Customer Dorm Block & Room").fill("Block 2");
+  await page.getByLabel("Customer Dorm Block").fill("Block 2");
   await page.getByRole("button", { name: /^Review order/ }).click();
   let request;
   await page.route("**/api/orders/track/FD-123456", async (route) => {
@@ -216,7 +216,7 @@ test("staff confirmation uses manual endpoint and preserves next-order reset", a
   );
   await page.goto("/order");
   await page.getByLabel("Customer Phone Number").fill(customer.phone);
-  await page.getByLabel("Customer Dorm Block & Room").fill(customer.location);
+  await page.getByLabel("Customer Dorm Block").fill(customer.location);
   await page.getByRole("button", { name: /^Review order/ }).click();
   let payload;
   await page.route("**/api/orders/manual", async (route) => {

@@ -22,7 +22,7 @@ const STEPS = [
   {
     target: "delivery",
     title: "Tell us where to deliver",
-    text: "Enter your name, phone number, and delivery block or room. Next time, you can reuse these details or tap Change.",
+    text: "Enter your name, phone number, and delivery block. Next time, you can reuse these details or tap Change.",
   },
   {
     target: "review",

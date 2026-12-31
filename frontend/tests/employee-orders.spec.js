@@ -38,7 +38,7 @@ for (const role of ['employ', 'employee']) {
     await page.getByRole('link', { name: 'Add order', exact: true }).click();
     await expect(page.getByRole('button', { name: /^Review order/ })).toBeVisible();
     await page.getByLabel('Customer Phone Number').fill('0911234567');
-    await page.getByLabel('Customer Dorm Block & Room').fill('Block 1');
+    await page.getByLabel('Customer Dorm Block').fill('Block 1');
     await page.getByRole('button', { name: /^Review order/ }).click();
     let payload;
     await page.route('**/api/orders/manual', async route => {
@@ -79,7 +79,7 @@ test('employee duplicate recovery offers viewing or adding, without editing', as
   await setup(page, 'employ');
   await page.goto('/order');
   await page.getByLabel('Customer Phone Number').fill('0911234567');
-  await page.getByLabel('Customer Dorm Block & Room').fill('Block 1');
+  await page.getByLabel('Customer Dorm Block').fill('Block 1');
   await page.getByRole('button', { name: /^Review order/ }).click();
   await page.route('**/api/orders/manual', route => route.fulfill({
     status: 409, json: { code: 'EXISTING_PHONE_ORDER', existingOrder: order },

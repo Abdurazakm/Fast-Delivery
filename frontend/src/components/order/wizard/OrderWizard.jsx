@@ -7,7 +7,6 @@ import {
   BlockScreen,
   PhoneScreen,
   PlaceScreen,
-  RoomScreen,
 } from "./DetailsScreens";
 import BasketScreen from "./BasketScreen";
 import PhoneHasOrderDialog from "./PhoneHasOrderDialog";
@@ -181,18 +180,10 @@ export default function OrderWizard({
         location={customer.location}
         onPick={(location) => saveDetails({ location })}
         onOther={() => open({ screen: "place" })}
-        onRoom={() => open({ screen: "room" })}
       />
     ),
     place: () => (
       <PlaceScreen
-        {...shared}
-        location={customer.location}
-        onSave={(location) => saveDetails({ location })}
-      />
-    ),
-    room: () => (
-      <RoomScreen
         {...shared}
         location={customer.location}
         onSave={(location) => saveDetails({ location })}
