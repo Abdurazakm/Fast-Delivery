@@ -34,7 +34,7 @@ export function toggleTopping(item, topping) {
   return next;
 }
 
-const isSpecial = (item) => item.ertibType === "special";
+export const isSpecial = (item) => item.ertibType === "special";
 
 export const getSizeName = (item) => (isSpecial(item) ? "Special" : "Normal");
 

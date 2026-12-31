@@ -1,7 +1,8 @@
-import { Check, ShoppingBag } from "lucide-react";
+import { ShoppingBag } from "lucide-react";
 import FoodCard from "../../FoodCard";
 import WizardScreen from "./WizardScreen";
 import OptionTags from "./OptionTags";
+import Pair from "./Pair";
 import Stepper from "./Stepper";
 import {
   getSizeName,
@@ -97,22 +98,19 @@ export function FoodScreen({
 
 /** Two sizes to pick from: Normal or Special, or a pack of 2 or 4 Donuts. */
 function Sizes({ item, sizes, pricing, onChange }) {
+  const getPrice = (options) =>
+    getItemUnitPrice({ ...buildDefaultItem(item.foodType), ...options }, pricing);
+
   return (
-    <div className="ow-sizes" role="group" aria-label="Size">
-      {sizes.map(({ label, note, options, isChosen }) => (
-        <button
-          key={label}
-          type="button"
-          aria-pressed={isChosen}
-          onClick={() => onChange({ ...item, ...options })}
-        >
-          {isChosen && <Check aria-hidden="true" />}
-          <b>{label}</b>
-          {note && <small>{note}</small>}
-          {getItemUnitPrice({ ...buildDefaultItem(item.foodType), ...options }, pricing)} Birr
-        </button>
-      ))}
-    </div>
+    <Pair
+      name="Size"
+      answers={sizes.map(({ label, note, options, isChosen }) => ({
+        label,
+        details: [note, `${getPrice(options)} Birr`].filter(Boolean),
+        isChosen,
+        onPick: () => onChange({ ...item, ...options }),
+      }))}
+    />
   );
 }
 

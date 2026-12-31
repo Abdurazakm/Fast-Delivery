@@ -5,7 +5,6 @@ import {
 } from "./FoodScreens";
 import {
   BlockScreen,
-  PaymentScreen,
   PhoneScreen,
   PlaceScreen,
   RoomScreen,
@@ -202,16 +201,6 @@ export default function OrderWizard({
         onSave={(phone) => saveDetails({ phone })}
       />
     ),
-    payment: () => (
-      <PaymentScreen
-        {...shared}
-        paymentMethod={paymentMethod}
-        onPick={(method) => {
-          setPaymentMethod(method);
-          back();
-        }}
-      />
-    ),
     basket: () => (
       <BasketScreen
         {...shared}
@@ -228,7 +217,7 @@ export default function OrderWizard({
         onRemoveSoldOut={removeSoldOut}
         onPlace={() => open(BLOCK)}
         onPhone={() => open(PHONE)}
-        onPayment={() => open({ screen: "payment" })}
+        onPayment={setPaymentMethod}
         onSend={onSend}
       />
     ),

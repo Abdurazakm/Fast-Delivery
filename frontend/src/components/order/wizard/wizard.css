@@ -242,10 +242,6 @@
   box-shadow: var(--ow-shadow);
   text-align: left;
 }
-.ow-answer[aria-current] {
-  outline: 3px solid var(--ow-ink);
-  outline-offset: -3px;
-}
 .ow-answer b {
   flex: 1;
   min-width: 0;
@@ -262,7 +258,6 @@
   letter-spacing: 0;
 }
 /* An icon in a soft circle. */
-.ow-answer > svg,
 .ow-details svg {
   flex: none;
   width: 2.6rem;
@@ -270,11 +265,6 @@
   padding: 0.62rem;
   border-radius: 50%;
   background: var(--ow-soft);
-}
-.ow-answer > svg {
-  width: 3.2rem;
-  height: 3.2rem;
-  padding: 0.75rem;
 }
 
 /* The full colour of a topping sweeps in from its switch. */
@@ -333,13 +323,13 @@
   transform: translateX(1.5rem);
 }
 
-.ow-sizes {
+.ow-pair {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0.6rem;
   margin-bottom: 0.75rem;
 }
-.order-wizard .ow-sizes button {
+.order-wizard .ow-pair button {
   position: relative;
   min-height: clamp(3.8rem, 11svh, 6.25rem);
   padding: 0.35rem 0.5rem;
@@ -349,24 +339,25 @@
   font-weight: 600;
   line-height: 1.2;
 }
-.order-wizard .ow-sizes [aria-pressed="true"] {
+.order-wizard .ow-pair [aria-pressed="true"] {
   background: var(--ow-ink);
   color: #fff;
 }
-.ow-sizes b {
+.ow-pair b {
   display: block;
   font-size: 1.25rem;
   font-weight: 800;
   letter-spacing: -0.01em;
 }
-.ow-sizes small {
+.ow-pair small {
   display: block;
   font-size: 1rem;
 }
-.ow-sizes svg {
+/* On the corner, clear of the words. */
+.ow-pair svg {
   position: absolute;
-  top: 0.5rem;
-  right: 0.5rem;
+  top: -0.35rem;
+  right: -0.25rem;
   width: 1.35rem;
   height: 1.35rem;
   padding: 0.25rem;
@@ -491,7 +482,7 @@
   margin-top: 0.35rem;
 }
 .ow-tag {
-  padding: 0.15rem 0.55rem;
+  padding: 0.15rem 0.5rem;
   border-radius: 1rem;
   background: var(--tone, var(--ow-line));
   color: var(--ow-ink);
@@ -664,12 +655,6 @@
   font-size: 0.9rem;
   font-weight: 600;
 }
-.ow-row-item small svg {
-  display: inline;
-  width: 14px;
-  height: 14px;
-  margin: -0.15rem 0 0 0.4rem;
-}
 .ow-row-item em {
   color: #b91c1c;
   font-size: 0.9rem;
@@ -731,13 +716,29 @@
   font-weight: 700;
   line-height: 1.25;
 }
-.ow-details u {
+/* What a tap does: outlined, so it is not taken for a topping. */
+.ow-details u,
+.ow-tags u {
   padding: 0.3rem 0.75rem;
   border-radius: 1rem;
-  background: var(--ow-page);
+  box-shadow: inset 0 0 0 1.5px #c9b7a5;
   font-size: 0.9rem;
   font-weight: 700;
   text-decoration: none;
+}
+.ow-tags u {
+  padding: 0.15rem 0.5rem;
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+.ow-details + .ow-pair {
+  margin-top: 0.6rem;
+}
+.ow-details + .ow-pair b {
+  font-size: clamp(0.9rem, 4.6vw, 1.05rem);
+}
+.ow-details + .ow-pair small {
+  font-size: 0.9rem;
 }
 .ow-dialog {
   position: relative;
@@ -777,6 +778,9 @@
 }
 
 @media (max-width: 379px) {
+  .ow-row-item {
+    gap: 0.55rem;
+  }
   .ow-row-item img {
     width: 62px;
     height: 62px;

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Banknote, Delete, Smartphone } from "lucide-react";
+import { Delete } from "lucide-react";
 import WizardScreen from "./WizardScreen";
 import {
   buildLocation,
@@ -64,38 +64,6 @@ export function BlockScreen({ location, onPick, onOther, onRoom, frame }) {
           </button>
         )}
       </div>
-    </WizardScreen>
-  );
-}
-
-const PAYMENTS = [
-  { method: "cod", label: "Cash", detail: "When your food arrives", icon: <Banknote /> },
-  {
-    method: "online",
-    label: "Telebirr or bank",
-    detail: "Right after you order",
-    icon: <Smartphone />,
-  },
-];
-
-export function PaymentScreen({ paymentMethod, onPick, frame }) {
-  return (
-    <WizardScreen {...frame} title="How will you pay?">
-      {PAYMENTS.map(({ method, label, detail, icon }) => (
-        <button
-          key={method}
-          type="button"
-          className="ow-answer"
-          aria-current={paymentMethod === method || undefined}
-          onClick={() => onPick(method)}
-        >
-          {icon}
-          <b>
-            {label}
-            <small>{detail}</small>
-          </b>
-        </button>
-      ))}
     </WizardScreen>
   );
 }
