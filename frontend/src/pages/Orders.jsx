@@ -689,6 +689,7 @@ function OrderPage({ user: propUser, editCode: requestedEditCode, addsBasket }) 
   const [reviewMode, setReviewMode] = useState(false);
   // null | "loading" | "failed"
   const [editLoad, setEditLoad] = useState(editMode ? "loading" : null);
+  const [editRefusal, setEditRefusal] = useState(null); // the server's reason
   const [toast, setToast] = useState(null);
   const [duplicateOrderHint, setDuplicateOrderHint] = useState(null);
   const [phoneHasOrder, setPhoneHasOrder] = useState(false);
@@ -905,6 +906,8 @@ function OrderPage({ user: propUser, editCode: requestedEditCode, addsBasket }) 
         if (stopped) return;
         console.error("Failed to fetch order for edit:", err);
         if (isUserAdmin) setMessage("Could not load order for editing.");
+        const { status, data } = err.response || {};
+        setEditRefusal(status < 500 ? data?.message : null);
         setEditLoad("failed");
       }
     };
@@ -1732,15 +1735,25 @@ function OrderPage({ user: propUser, editCode: requestedEditCode, addsBasket }) 
                   : "Could not load the menu"}
               </h1>
               <p className="mt-2 text-gray-700">
-                Check your internet connection.
+                {(editLoad === "failed" && editRefusal) ||
+                  "Check your internet connection."}
               </p>
-              <button
-                type="button"
-                onClick={() => setLoadAttempt((attempt) => attempt + 1)}
-                className="mt-4 px-6 py-3 rounded-2xl bg-amber-500 text-white font-bold cursor-pointer"
-              >
-                Try again
-              </button>
+              {editLoad === "failed" && editRefusal ? (
+                <Link
+                  to="/order"
+                  className="mt-4 inline-block px-6 py-3 rounded-2xl bg-amber-500 text-white font-bold"
+                >
+                  Start a new order
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setLoadAttempt((attempt) => attempt + 1)}
+                  className="mt-4 px-6 py-3 rounded-2xl bg-amber-500 text-white font-bold cursor-pointer"
+                >
+                  Try again
+                </button>
+              )}
             </div>
           ) : (
             <OrderWizard

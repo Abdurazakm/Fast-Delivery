@@ -41,6 +41,8 @@ Nobody checks that a phone number belongs to the person who types it in: SMS cod
 - the account that made the order
 - its tracking code, which the phone that made or opened the order remembers
 
+There are only 900,000 tracking codes, so `backend/src/utils/trackingCodeGuard.js` lets each network try 50 wrong ones per hour, counted over all routes and the live updates. After that, a code works only on a phone that made or opened that order before, for the account that made it, and for staff. Each phone sends a random name (`frontend/src/utils/deviceId.js`) for this. The counts are kept in memory and start again when the server restarts. Guests can open or change an order for one day.
+
 An order that staff enter joins the account with the same number only after that account has received an online order on it. Going live needs the `20261231000100_add_device_tracking_code` migration first, then the website, then the server.
 
 **When the installed app cannot start**

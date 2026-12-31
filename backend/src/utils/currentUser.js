@@ -28,4 +28,9 @@ async function getCurrentUser(token) {
   return user ? { ...decoded, ...user } : null;
 }
 
-module.exports = { getCurrentUser };
+const STAFF_ROLES = ["admin", "employ", "employee", "supleyer"];
+
+const isStaff = (user) =>
+  STAFF_ROLES.includes(String(user.role || "").toLowerCase());
+
+module.exports = { getCurrentUser, isStaff };

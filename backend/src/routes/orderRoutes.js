@@ -3,6 +3,12 @@ const router = express.Router();
 const prisma = require("../config/prisma");
 const { normalizePhone, isValidPhone } = require("../utils/phone");
 const { getCurrentUser } = require("../utils/currentUser");
+const {
+  checkCodes,
+  getPhone,
+  rememberCode,
+  guardTrackingCode,
+} = require("../utils/trackingCodeGuard");
 const checkServiceAvailability = require("../middlewares/serviceAvailability");
 const { sendSMS } = require("../services/smsService");
 const {
@@ -136,13 +142,29 @@ async function findRecentActiveOrderByPhone(phone) {
  * Whether the person ordering made this order. Nobody checks that a phone
  * number is theirs, so only the account or the tracking code shows it.
  */
-function isOwnOrder(order, { userId, body }) {
-  const codes = body.knownTrackingCodes;
-  return (
-    (Boolean(userId) && order.userId === userId) ||
-    // Only a few, so that nobody can send a long list of guesses.
-    (Array.isArray(codes) && codes.slice(0, 10).includes(order.trackingCode))
-  );
+async function isOwnOrder(order, req) {
+  if (req.userId && order.userId === req.userId) return true;
+
+  const codes = req.body.knownTrackingCodes;
+  if (!Array.isArray(codes)) return false;
+  // Only a few, so that nobody can send a long list of guesses.
+  const { known } = await checkCodes(req, codes.slice(0, 10));
+  return known.includes(order.trackingCode);
+}
+
+/**
+ * The order to open or change with its tracking code. Codes of older orders
+ * would make it easy to guess one, so only admins can still use those.
+ */
+function findOrderByCode(code, user) {
+  const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  return prisma.order.findFirst({
+    where: {
+      trackingCode: code,
+      ...(user?.role === "admin" ? {} : { createdAt: { gte: oneDayAgo } }),
+    },
+    orderBy: { createdAt: "desc" },
+  });
 }
 
 async function getCurrentItemAvailability() {
@@ -271,7 +293,7 @@ router.post(
       if (
         existingRecentOrder &&
         !isAdminRequester &&
-        !isOwnOrder(existingRecentOrder, req)
+        !(await isOwnOrder(existingRecentOrder, req))
       ) {
         return res.status(409).json({
           message:
@@ -338,6 +360,7 @@ router.post(
       };
 
       const order = await prisma.order.create({ data: orderData });
+      rememberCode(getPhone(req), trackingCode);
 
       const { fcmToken } = req.body || {};
       if (fcmToken && typeof fcmToken === "string") {
@@ -552,6 +575,7 @@ router.post("/manual", authMiddleware, adminOrEmployMiddleware, async (req, res)
         paymentStatus,
       },
     });
+    rememberCode(getPhone(req), trackingCode);
     emitOrderUpdated(order, "created");
 
     const maskedCode = maskTrackingCode(order.trackingCode);
@@ -919,6 +943,8 @@ router.put(
   },
 );
 
+router.use("/track/:code", guardTrackingCode);
+
 /**
  * ------------------------
  *  Track Order by Tracking Code
@@ -986,9 +1012,7 @@ router.post(
       const { code } = req.params;
       const { transactionRef, amountPaid, ocrRawText } = req.body;
 
-      const order = await prisma.order.findFirst({
-        where: { trackingCode: code },
-      });
+      const order = await findOrderByCode(code);
 
       if (!order) {
         if (req.file) {
@@ -1147,13 +1171,12 @@ router.post(
  */
 router.get("/track/:code/edit", optionalAuthMiddleware, preventEmployeeOrderChanges, async (req, res) => {
   try {
-    const order = await prisma.order.findFirst({
-      where: { trackingCode: req.params.code },
-      orderBy: { createdAt: "desc" },
-    });
+    const order = await findOrderByCode(req.params.code, req.user);
 
     if (!order) {
-      return res.status(404).json({ message: "Order not found" });
+      return res
+        .status(404)
+        .json({ message: "This order can't be changed any more." });
     }
 
     res.json({
@@ -1197,9 +1220,7 @@ router.put(
       let { customerName, phone, location, items, paymentMethod, changeRequested } = req.body;
       const pricing = await getActivePricing(prisma);
 
-      const order = await prisma.order.findFirst({
-        where: { trackingCode: code },
-      });
+      const order = await findOrderByCode(code, req.user);
 
       if (!order) return res.status(404).json({ message: "Order not found" });
 
@@ -1436,9 +1457,7 @@ router.delete(
     try {
       const code = req.params.code;
 
-      const order = await prisma.order.findFirst({
-        where: { trackingCode: code },
-      });
+      const order = await findOrderByCode(code, req.user);
 
       if (!order) return res.status(404).json({ message: "Order not found" });
 

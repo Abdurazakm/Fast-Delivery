@@ -101,7 +101,8 @@ export default function Home({ user: appUser }) {
   }, [appUserRecovered]);
 
   const handleTrackOrder = async () => {
-    const code = trackingCodeInput.trim();
+    // The box shows small letters as capitals.
+    const code = trackingCodeInput.trim().toUpperCase();
     if (!code) {
       setTrackingError("Please enter your tracking code.");
       setTrackingResult(null);
@@ -125,6 +126,8 @@ export default function Home({ user: appUser }) {
       setTrackingResult(null);
       if (err.response?.status === 404) {
         setTrackingError("No order found with this tracking code.");
+      } else if (err.response?.status === 429) {
+        setTrackingError(err.response.data.message);
       } else {
         setTrackingError("Server error. Please try again.");
       }

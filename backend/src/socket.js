@@ -3,38 +3,50 @@ const {
   sendPushNotificationToAll,
   sendNotificationToAdmins,
 } = require("./services/pushNotificationService");
-const { getCurrentUser } = require("./utils/currentUser");
-
-const STAFF_ROLES = ["admin", "employ", "employee", "supleyer"];
+const { getCurrentUser, isStaff } = require("./utils/currentUser");
+const { checkCodes } = require("./utils/trackingCodeGuard");
 
 let io = null;
 
 /**
- * Join a room that carries customers' details, but only with a login that
- * belongs there. `getRoom` names the room for a user, or nothing to refuse.
+ * Join a room that carries customers' details. `getRoom` checks whether this
+ * visitor belongs there, and names the room or returns nothing to refuse.
  *
  * Asking again or leaving replaces `socket.data[key]`, which cancels a check
  * that is still running. If the database can't be reached the check is tried
- * again, so staff don't silently miss orders.
+ * again, so nobody silently misses their orders.
  */
-async function joinWithLogin(socket, key, token, getRoom) {
+async function joinWhenAllowed(socket, key, getRoom) {
   const attempt = Symbol(key);
   socket.data[key] = attempt;
   const isCurrent = () => socket.connected && socket.data[key] === attempt;
 
   for (let wait = 1000; isCurrent(); wait = Math.min(wait * 2, 30000)) {
     try {
-      const user = await getCurrentUser(token);
-      const room = user && getRoom(user);
-      if (room && isCurrent()) socket.join(room);
+      const room = await getRoom();
+      if (isCurrent()) {
+        if (room) socket.join(room);
+        delete socket.data[key];
+      }
       return;
     } catch (err) {
-      if (err.invalidToken) return;
-      console.error("❌ Live updates: could not check the login:", err.message);
+      console.error("❌ Live updates: could not check a visitor:", err.message);
       await new Promise((resolve) => setTimeout(resolve, wait));
     }
   }
 }
+
+/** `getRoom` names the room for the user this login belongs to. */
+const joinWithLogin = (socket, key, token, getRoom) =>
+  joinWhenAllowed(socket, key, async () => {
+    try {
+      const user = await getCurrentUser(token);
+      return user && getRoom(user);
+    } catch (err) {
+      if (err.invalidToken) return null;
+      throw err;
+    }
+  });
 
 function initSocket(httpServer) {
   io = new Server(httpServer, {
@@ -46,8 +58,8 @@ function initSocket(httpServer) {
 
   io.on("connection", (socket) => {
     socket.on("join-admin", (token) =>
-      joinWithLogin(socket, "admin", token, ({ role }) =>
-        STAFF_ROLES.includes(String(role || "").toLowerCase()) ? "admin" : null,
+      joinWithLogin(socket, "admin", token, (user) =>
+        isStaff(user) ? "admin" : null,
       ),
     );
 
@@ -60,11 +72,20 @@ function initSocket(httpServer) {
     // can come from anyone, and an odd value must not stop the server.
     socket.on("join-order", (trackingCode) => {
       if (!trackingCode || typeof trackingCode !== "string") return;
-      socket.join(`order:${trackingCode}`);
+      const room = `order:${trackingCode}`;
+      joinWhenAllowed(socket, room, async () => {
+        const { known } = await checkCodes(
+          socket.request,
+          [trackingCode],
+          socket.handshake.auth.device,
+        );
+        return known.length > 0 ? room : null;
+      });
     });
 
     socket.on("leave-order", (trackingCode) => {
       if (!trackingCode || typeof trackingCode !== "string") return;
+      delete socket.data[`order:${trackingCode}`];
       socket.leave(`order:${trackingCode}`);
     });
 

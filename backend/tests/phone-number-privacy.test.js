@@ -22,6 +22,7 @@ function stub(modulePath, exports) {
 const passes = (value, rule) => {
   if (rule === null || typeof rule !== 'object') return value === rule;
   if ('gte' in rule) return value >= rule.gte;
+  if ('in' in rule) return rule.in.includes(value);
   if ('notIn' in rule) return !rule.notIn.includes(value);
   if ('some' in rule) return value.some(row => matches(row, rule.some));
   throw new Error(`The fake database does not know ${JSON.stringify(rule)}`);
@@ -39,6 +40,7 @@ stub('../src/config/prisma', {
   },
   order: {
     findFirst: async ({ where }) => orders.find(row => matches(row, where)) || null,
+    findMany: async ({ where }) => orders.filter(row => matches(row, where)),
     create: async ({ data }) => {
       const order = { id: orders.length + 1, status: 'pending', createdAt: new Date(), ...data };
       orders.push(order);

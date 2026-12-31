@@ -26,7 +26,10 @@ async function setup(page, { role = 'user', orders = [], signIn = 'ok' } = {}) {
     state.push = (...event) => ws.send(`42${JSON.stringify(event)}`);
     state.disconnect = () => { state.inStaffRoom = false; state.orderRooms.clear(); ws.close(); };
     ws.onMessage(message => {
-      if (message === '40') ws.send('40{"sid":"b"}');
+      if (message.startsWith('40')) {
+        state.device = JSON.parse(message.slice(2)).device;
+        ws.send('40{"sid":"b"}');
+      }
       if (!message.startsWith('42')) return;
       const [name, ...values] = JSON.parse(message.slice(2));
       state.live.push([name, ...values]);
@@ -186,6 +189,46 @@ test('a phone follows an account only while signed in, and never a phone number'
   await page.getByRole('button', { name: 'Log Out' }).click();
   await expect.poll(() => lastLink()[0]).toBeNull();
   expect(JSON.stringify(state.links)).not.toContain('"phone"');
+});
+test('the server can recognise the phone that opened an order', async ({ page }) => {
+  const state = await setup(page, { role: null, orders: [order(1, 'pending', { paymentMethod: 'cod' })] });
+  const sent = {};
+  page.on('request', request => {
+    if (request.url().includes('/api/')) sent[new URL(request.url()).pathname] = request.headers()['x-device-id'];
+  });
+  await page.goto('/track/FD-100001');
+  await expect(page.getByText('Your order is received')).toBeVisible();
+  const device = sent['/api/orders/track/FD-100001'];
+  expect(device).toMatch(/^[0-9a-f]{32}$/);
+  await expect.poll(() => state.device).toBe(device);
+  await page.reload();
+  await expect(page.getByText('Your order is received')).toBeVisible();
+  expect(sent['/api/orders/track/FD-100001']).toBe(device);
+  // Not on simple requests, where it would only cost time.
+  await expect.poll(() => Object.keys(sent)).toContain('/api/availability');
+  expect(sent['/api/availability']).toBeUndefined();
+});
+test('a typed code works in small letters, and too many wrong codes are explained', async ({ page }) => {
+  await setup(page, { role: null, orders: [order(1, 'pending', { paymentMethod: 'cod' })] });
+  const asked = [];
+  let refuse = false;
+  await page.route('**/api/orders/track/*', route => {
+    asked.push(route.request().url().split('/').at(-1));
+    return refuse
+      ? route.fulfill({ status: 429, json: { message: 'Too many wrong codes were tried on this Wi-Fi.' } })
+      : route.fallback();
+  });
+  await page.route('**/api/orders/latest', route => route.fulfill({ json: [] }));
+  await page.goto('/');
+  await page.getByLabel('Tracking code').fill(' fd-100001 ');
+  await page.getByRole('button', { name: 'Track Order' }).click();
+  await expect(page.getByText('Your order is received')).toBeVisible();
+  expect(asked).toEqual(['FD-100001']);
+  refuse = true;
+  await page.getByRole('button', { name: 'Track Order' }).click();
+  await expect(page.getByText('Too many wrong codes were tried on this Wi-Fi.')).toBeVisible();
+  await page.goto('/track/FD-100001');
+  await expect(page.getByText('Too many wrong codes were tried on this Wi-Fi.')).toBeVisible();
 });
 test('the sign-in page says when food really arrives', async ({ page }) => {
   await setup(page, { role: null });

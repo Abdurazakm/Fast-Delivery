@@ -507,6 +507,17 @@ test("leaving a change for a new order starts a new order", async ({ page }) => 
   expect(payload.items).toHaveLength(1);
 });
 
+test("an order that can no longer be changed says so and leads to a new one", async ({ page }) => {
+  await setup(page);
+  await page.route("**/api/orders/track/*/edit", (route) =>
+    route.fulfill({ status: 404, json: { message: "This order can't be changed any more." } }));
+  await page.goto("/order?edit=FD-123456");
+  await expect(page.getByRole("alert")).toContainText("This order can't be changed any more.");
+  await page.getByRole("link", { name: "Start a new order" }).click();
+  const payload = await order(page, [...STANDARD_ERTIB, "Order · 50 Birr cash"]);
+  expect(payload.items).toHaveLength(1);
+});
+
 test("new food can be added to an order that is already open", async ({ page }) => {
   await setup(page, { basket: [{ foodType: "donut", quantity: 1, donutPairsPerPackage: 1 }] });
   await page.goto("/order");

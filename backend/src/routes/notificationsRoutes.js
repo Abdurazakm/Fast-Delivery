@@ -5,6 +5,7 @@ const {
   adminMiddleware,
 } = require("../middlewares/authMiddleware");
 const { getUserIdMiddleware } = require("../middlewares/getUserIdMiddleware");
+const { checkCodes } = require("../utils/trackingCodeGuard");
 const {
   isPushEnabled,
   sendNotificationToTokens,
@@ -32,17 +33,11 @@ router.post("/register-token", getUserIdMiddleware, async (req, res) => {
       return res.status(400).json({ message: "Valid device token is required." });
     }
 
-    const order =
-      trackingCode && typeof trackingCode === "string"
-        ? await prisma.order.findFirst({
-            where: { trackingCode },
-            select: { trackingCode: true },
-          })
-        : null;
+    const { known } = await checkCodes(req, [trackingCode]);
 
     const follows = {
       userId: req.userId, // null after signing out
-      ...(order ? { trackingCode: order.trackingCode } : {}),
+      ...(known.length > 0 ? { trackingCode } : {}),
     };
     await prisma.deviceToken.upsert({
       where: { token },

@@ -1,5 +1,6 @@
 import { io } from "socket.io-client";
 import API from "./api";
+import { getDeviceId } from "./utils/deviceId";
 
 let socket;
 
@@ -22,6 +23,7 @@ export function getSocket() {
     socket = io(resolveSocketUrl(), {
       transports: ["websocket", "polling"],
       autoConnect: true,
+      auth: { device: getDeviceId() },
     });
   }
 

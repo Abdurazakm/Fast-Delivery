@@ -26,6 +26,8 @@ const orders = [makeOrder(1), makeOrder(2, { userId: 7 }), makeOrder(3, { userId
 
 let failedLookups;
 let pushes;
+let markers = 0;
+const isMarker = code => code.startsWith('FD-9'); // Made up by connect() below.
 function stub(modulePath, exports) {
   const id = require.resolve(modulePath);
   require.cache[id] = { id, filename: id, loaded: true, exports };
@@ -40,7 +42,12 @@ stub('../src/config/prisma', {
       return users[where.id] || null;
     },
   },
-  order: { findMany: async ({ where }) => orders.filter(row => matches(row, where)) },
+  order: {
+    findMany: async ({ where }) => where.trackingCode
+      ? where.trackingCode.in.filter(code => isMarker(code) || orders.some(row => row.trackingCode === code))
+        .map(trackingCode => ({ trackingCode }))
+      : orders.filter(row => matches(row, where)),
+  },
 });
 const record = name => async (...args) => { pushes.push([name, ...args]); return { sent: 1 }; };
 stub('../src/services/pushNotificationService', {
@@ -104,11 +111,10 @@ async function connect() {
   };
   clients.push(socket);
   await until(() => ready, 'the connection');
-  let asked = 0;
   return {
     // Resolves once the server has handled everything sent before it.
     send: async (...messages) => {
-      const marker = `asked-${clients.length}-${++asked}-${Math.random()}`;
+      const marker = `FD-${900000 + ++markers}`;
       for (const message of [...messages, ['join-order', marker]]) socket.send(`42${JSON.stringify(message)}`);
       await until(() => io.sockets.adapter.rooms.has(`order:${marker}`), 'the server to answer');
     },

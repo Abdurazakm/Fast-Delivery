@@ -1,4 +1,5 @@
 import axios from "axios";
+import { getDeviceId } from "./utils/deviceId";
 
 const API_KEY = import.meta.env.VITE_API_KEY || null;
 export const BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:4000/api";
@@ -19,6 +20,10 @@ API.interceptors.request.use(
     // Attach API key from frontend .env if provided
     if (API_KEY) {
       config.headers["x-api-key"] = API_KEY;
+    }
+    // Only where it is needed: another header can cost a slow phone more time.
+    if (config.method !== "get" || config.url.startsWith("/orders/track/")) {
+      config.headers["X-Device-Id"] = getDeviceId();
     }
     // If no token, just send request without Authorization header
     return config;
