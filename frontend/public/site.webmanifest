@@ -7,7 +7,7 @@
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#ffffff",
-  "theme_color": "#d97706",
+  "theme_color": "#e17100",
   "description": "Fast food delivery inside AASTU, Addis Ababa Science and Technology University.",
   "categories": ["food", "shopping"],
   "icons": [

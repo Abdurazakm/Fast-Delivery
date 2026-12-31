@@ -11,7 +11,7 @@ export default function OrderActionBar({
       <div
         className="order-build-actions fixed inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-gray-200 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] px-4 py-3 sm:static sm:inset-auto sm:z-auto sm:bg-white sm:backdrop-blur-none sm:rounded-3xl sm:border sm:border-gray-150 sm:shadow-xs sm:p-5 sm:mt-6 transition-all"
         style={{
-          bottom: "calc(58px + env(safe-area-inset-bottom, 0px))",
+          bottom: "calc(3.625rem + env(safe-area-inset-bottom, 0px))",
         }}
       >
         <div className="max-w-2xl mx-auto flex items-center justify-between gap-3">
@@ -46,7 +46,7 @@ export default function OrderActionBar({
             type="submit"
             data-order-guide="review"
             disabled={items.length === 0}
-            className="min-h-[46px] sm:min-h-[48px] py-2.5 sm:py-3 px-5 sm:px-7 rounded-2xl bg-amber-500 hover:bg-amber-600 active:bg-amber-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-black text-sm sm:text-base shadow-md shadow-amber-300/60 transition active:scale-98 flex items-center justify-center gap-2 cursor-pointer shrink-0"
+            className="min-h-[46px] sm:min-h-[48px] py-2.5 sm:py-3 px-5 sm:px-7 rounded-2xl bg-amber-500 hover:bg-amber-700 active:bg-amber-800 disabled:opacity-40 disabled:cursor-not-allowed text-white font-black text-sm sm:text-base shadow-md shadow-amber-300/60 transition active:scale-98 flex items-center justify-center gap-2 cursor-pointer shrink-0"
           >
             <span className="text-center">Review order <span className="block text-xs font-semibold">{orderTotal} Birr</span></span>
             <ArrowRight className="w-4 h-4 shrink-0" />

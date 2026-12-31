@@ -7,7 +7,6 @@ import Stepper from "./Stepper";
 import {
   getSizeName,
   hasTopping,
-  SPECIAL_EXTRA,
   TOPPINGS,
   toggleTopping,
 } from "./choices";
@@ -50,7 +49,7 @@ export function FoodScreen({
   return (
     <WizardScreen
       {...frame}
-      title={items.length > 0 ? "Add another item" : "What would you like?"}
+      title={items.length > 0 ? "Add more food" : "What would you like?"}
       bar={
         items.length > 0 && (
           <button type="button" className="ow-main-button" onClick={onBasket}>
@@ -104,9 +103,9 @@ function Sizes({ item, sizes, pricing, onChange }) {
   return (
     <Pair
       name="Size"
-      answers={sizes.map(({ label, note, options, isChosen }) => ({
+      answers={sizes.map(({ label, options, isChosen }) => ({
         label,
-        details: [note, `${getPrice(options)} Birr`].filter(Boolean),
+        details: [`${getPrice(options)} Birr`],
         isChosen,
         onPick: () => onChange({ ...item, ...options }),
       }))}
@@ -123,7 +122,6 @@ function SandwichOptions({ item, pricing, onChange }) {
         onChange={onChange}
         sizes={["normal", "special"].map((ertibType) => ({
           label: getSizeName({ ertibType }),
-          note: ertibType === "special" && `with ${SPECIAL_EXTRA}`,
           options: { ertibType },
           isChosen: getSizeName(item) === getSizeName({ ertibType }),
         }))}
@@ -132,12 +130,12 @@ function SandwichOptions({ item, pricing, onChange }) {
         const isOn = hasTopping(item, topping);
         return (
           <button
-            key={topping.key}
+            key={topping.field}
             type="button"
             role="switch"
             aria-checked={isOn}
             aria-label={topping.label}
-            className={`ow-answer ow-topping ${topping.key}`}
+            className="ow-answer ow-topping"
             onClick={() => onChange(toggleTopping(item, topping))}
           >
             <b>{topping.label}</b>

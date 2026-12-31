@@ -53,10 +53,10 @@ export default function DeliveryDetails({
               <button
                 type="button"
                 onClick={() => setIsEditingDelivery(true)}
-                className="px-3.5 py-2 rounded-xl border border-gray-200 bg-gray-50 hover:bg-amber-50 hover:border-amber-300 hover:text-amber-800 active:bg-gray-200 text-gray-800 text-xs font-extrabold transition flex items-center gap-1.5 shrink-0 cursor-pointer active:scale-95 shadow-xs"
+                aria-label="Change delivery details"
+                className="w-11 h-11 rounded-full border border-amber-600 text-amber-600 hover:bg-amber-50 transition flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
               >
-                <Pencil className="w-3.5 h-3.5" />
-                <span>Change</span>
+                <Pencil className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
 

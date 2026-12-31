@@ -1,4 +1,4 @@
-import { MapPin, Phone, Plus } from "lucide-react";
+import { MapPin, Pencil, Phone, Plus } from "lucide-react";
 import OptionTags from "./OptionTags";
 import Pair from "./Pair";
 import Stepper from "./Stepper";
@@ -20,6 +20,16 @@ const PAYMENTS = [
   { method: "online", label: "Telebirr or bank", detail: "After you order" },
 ];
 
+/** The pencil that says "tap to change this". Screen readers hear the word. */
+function EditIcon() {
+  return (
+    <i className="ow-edit">
+      <Pencil aria-hidden="true" />
+      <span className="sr-only">Change</span>
+    </i>
+  );
+}
+
 function BasketRow({ item, pricing, soldOut, onChange, onQuantity }) {
   const name = FOOD_TYPE_LABELS[item.foodType];
   const quantity = Number(item.quantity) || 1;
@@ -35,7 +45,10 @@ function BasketRow({ item, pricing, soldOut, onChange, onQuantity }) {
         disabled={!canChange}
         aria-label={canChange ? `Change ${name}: ${options}` : undefined}
       >
-        <img src={itemPhoto(item)} alt="" width="68" height="68" />
+        <span className="ow-photo">
+          <img src={itemPhoto(item)} alt="" width="68" height="68" />
+          {canChange && <EditIcon />}
+        </span>
         <span>
           <b>
             {isSandwich(item.foodType) && isSpecial(item) && "Special "}
@@ -43,11 +56,7 @@ function BasketRow({ item, pricing, soldOut, onChange, onQuantity }) {
           </b>
           <small>{getLineTotal(item, pricing)} Birr</small>
           {soldOut && <em>Sold out</em>}
-          {canChange && (
-            <OptionTags item={item}>
-              <u>Change</u>
-            </OptionTags>
-          )}
+          {canChange && <OptionTags item={item} />}
         </span>
       </button>
       <Stepper
@@ -72,7 +81,7 @@ function Detail({ icon, note, children, onClick }) {
         {children}
         {note && <small> {note}</small>}
       </b>
-      <u>Change</u>
+      <EditIcon />
     </button>
   );
 }
@@ -130,11 +139,15 @@ export default function BasketScreen({
       {addsBasket && (
         <p className="ow-note">Your new food is in. Save to finish.</p>
       )}
-      {/* First, so it is seen however much food there is. */}
+      {/* Where it goes and who gets it, first, so a wrong block or number is seen
+          however much food there is. */}
       <div className="ow-card ow-details">
         <Detail icon={MapPin} note="Delivery included" onClick={onPlace}>
           {customer.location}
           {arrival && <em> Arrives {arrival}</em>}
+        </Detail>
+        <Detail icon={Phone} onClick={onPhone}>
+          {formatPhone(customer.phone)}
         </Detail>
       </div>
       <ul className="ow-card">
@@ -151,14 +164,9 @@ export default function BasketScreen({
       </ul>
       <button type="button" className="ow-add" onClick={onAdd}>
         <Plus aria-hidden="true" />
-        Add another item
+        Add more food
       </button>
-
-      <div className="ow-card ow-details">
-        <Detail icon={Phone} onClick={onPhone}>
-          {formatPhone(customer.phone)}
-        </Detail>
-      </div>
+      {/* Last, right above the button that sends the order. */}
       <Pair
         name="How will you pay?"
         answers={PAYMENTS.map(({ method, label, detail }) => ({

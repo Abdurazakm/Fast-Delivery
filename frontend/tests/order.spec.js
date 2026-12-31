@@ -73,6 +73,19 @@ test("staff customize a Wrap and submit it with its own product identity", async
     extraKetchup: true, doubleFelafil: true, unitPrice: 125, lineTotal: 125 }]);
 });
 
+test("staff can leave the felafil out, and double felafil goes with it", async ({ page }) => {
+  await openStaffForm(page);
+  await fillDelivery(page);
+  await page.getByRole("button", { name: "Customize Ertib configuration 1" }).click();
+  await page.getByText("Customize toppings and extras").click();
+  await page.getByRole("button", { name: /^\+ Double Felafil/ }).click();
+  await page.getByRole("button", { name: "Felafil", exact: true }).click();
+  await expect(page.getByRole("button", { name: "No Felafil", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /^Review order/ }).click();
+  const payload = await confirmOrder(page);
+  expect(payload.items).toEqual([{ ...ertib, Felafil: false, unitPrice: 50, lineTotal: 50 }]);
+});
+
 test("Wrap configurations merge by toppings and stay separate from Ertib", async ({ page }) => {
   await openStaffForm(page, "/order?food=wrap");
   await fillDelivery(page);

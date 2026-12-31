@@ -4,14 +4,11 @@ import {
   User,
   Phone,
   MapPin,
-  Shield,
   LogOut,
   Utensils,
-  ShoppingBag,
   Bike,
   ExternalLink,
   CheckCircle2,
-  Calendar,
   Clock,
   ChevronRight,
   RotateCcw,
@@ -21,19 +18,24 @@ import {
   Copy,
   Check,
   AlertCircle,
-  Edit3,
-  Award,
-  Wallet,
+  Pencil,
   Building,
 } from "lucide-react";
 import API from "../api";
 import Toast from "./Toast";
 import PageLoader from "../components/PageLoader";
 import ConnectionProblem from "../components/ConnectionProblem";
-import TrackingInfoCard from "./TrackingInfoCard";
 import NotificationBell from "../components/NotificationBell";
 import Navbar from "../components/Navbar";
 import { toBlockAddress } from "../utils/customerDetails";
+import { ORDER_AGAIN, refillBasket } from "../utils/basket";
+import { describeOptions, FOOD_TYPE_LABELS } from "../utils/orderItems";
+import {
+  getOrderItems,
+  getStatus,
+  getStatusLabel,
+  isOpenOrder,
+} from "../utils/orderStatus";
 import {
   getPushNotificationStatus,
   enablePushNotificationsNow,
@@ -49,16 +51,21 @@ const FOOD_EMOJIS = {
   boiled_egg: "🥚",
 };
 
+const DAY = 24 * 60 * 60 * 1000;
+
+/** An order from today that can still be opened on the tracking page. */
+const isActiveOrder = (order) =>
+  isOpenOrder(order) && Date.now() - new Date(order.createdAt) < DAY;
+
 export default function Profile({ user: propUser, setUser: propSetUser }) {
   const [user, setUser] = useState(propUser || null);
   const [loading, setLoading] = useState(!propUser);
   const [loadFailed, setLoadFailed] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
-  const [activeTab, setActiveTab] = useState("history"); // "history" | "address" | "security" | "stats"
+  const [activeTab, setActiveTab] = useState("history"); // "history" | "address" | "security" | "support"
   const [orderFilter, setOrderFilter] = useState("all"); // "all" | "active" | "delivered"
   const [orders, setOrders] = useState([]);
   const [loadingOrders, setLoadingOrders] = useState(true);
-  const [stats, setStats] = useState(null);
   const [toast, setToast] = useState(null);
   const [copiedCode, setCopiedCode] = useState(null);
   const [pushStatus, setPushStatus] = useState("default");
@@ -119,16 +126,6 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
       setUser(account);
       setNameInput(account.name || "");
       setBlockInput(toBlockAddress(account.block));
-
-      // Fetch user stats
-      try {
-        const resStats = await API.get("/auth/stats", {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        setStats(resStats.data);
-      } catch {
-        // Fallback stats
-      }
 
       // Fetch order history
       try {
@@ -252,13 +249,13 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
   const handleEnablePush = async () => {
     try {
       const res = await enablePushNotificationsNow();
-      if (res.success) {
+      if (res.enabled) {
         setPushStatus("granted");
         setToast({ message: "Push notifications enabled!", type: "success" });
       } else {
-        setPushStatus(res.permission || "denied");
+        setPushStatus(window.Notification?.permission || "denied");
         setToast({
-          message: res.message || "Notification permission denied.",
+          message: "Notifications are not allowed. You can allow them in your phone's settings for this site.",
           type: "error",
         });
       }
@@ -274,20 +271,8 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
   };
 
   const handleReorder = (order) => {
-    let foodType = "ertib";
-    try {
-      const items = Array.isArray(order.items)
-        ? order.items
-        : typeof order.items === "string"
-          ? JSON.parse(order.items)
-          : [];
-      if (items.length > 0 && items[0].foodType) {
-        foodType = items[0].foodType;
-      }
-    } catch {
-      foodType = "ertib";
-    }
-    navigate(`/order?food=${foodType}`);
+    refillBasket(order);
+    navigate(ORDER_AGAIN);
   };
 
   const formatOrderDate = (isoString) => {
@@ -306,19 +291,6 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
     }
   };
 
-  const formatMemberDate = (isoString) => {
-    if (!isoString) return "2026";
-    try {
-      const d = new Date(isoString);
-      return new Intl.DateTimeFormat("en-US", {
-        month: "short",
-        year: "numeric",
-      }).format(d);
-    } catch {
-      return "2026";
-    }
-  };
-
   const roleLower = (user?.role || "").toLowerCase();
   const isAdmin = roleLower === "admin";
   const isStaff =
@@ -329,7 +301,7 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
   // Filter orders
   const filteredOrders = orders.filter((o) => {
     if (orderFilter === "active") {
-      return !["delivered", "canceled"].includes(o.status);
+      return isActiveOrder(o);
     }
     if (orderFilter === "delivered") {
       return o.status === "delivered";
@@ -341,7 +313,6 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
     return (
       <PageLoader
         message="Loading your profile..."
-        subtext="Syncing your dorm details & order history"
       />
     );
   }
@@ -368,8 +339,8 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
           <aside className="lg:col-span-4 space-y-5 lg:sticky lg:top-24">
             {/* User Identity Hero Card */}
             <section className="bg-white rounded-3xl border border-gray-200/90 shadow-xs p-5 sm:p-6 space-y-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3.5 sm:gap-4">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
                   <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-tr from-amber-500 via-orange-500 to-amber-600 text-white flex items-center justify-center font-black text-2xl sm:text-3xl shadow-md shadow-amber-200/80 shrink-0">
                     {user?.name ? user.name.charAt(0).toUpperCase() : "U"}
                   </div>
@@ -379,17 +350,11 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
                       <h1 className="text-lg sm:text-2xl font-black text-gray-950 truncate">
                         {user?.name || "Student"}
                       </h1>
-                      <span
-                        className={`text-[10px] uppercase font-black px-2.5 py-0.5 rounded-full border ${
-                          isAdmin
-                            ? "bg-purple-50 text-purple-800 border-purple-200"
-                            : isStaff
-                              ? "bg-blue-50 text-blue-800 border-blue-200"
-                              : "bg-emerald-50 text-emerald-800 border-emerald-200"
-                        }`}
-                      >
-                        {isAdmin ? "Admin" : isStaff ? "Staff" : "Verified Student"}
-                      </span>
+                      {(isAdmin || isStaff) && (
+                        <span className="text-[0.6875rem] uppercase font-black px-2.5 py-0.5 rounded-full border bg-gray-50 text-gray-700 border-gray-200">
+                          {isAdmin ? "Admin" : "Staff"}
+                        </span>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-3 mt-1 text-xs text-gray-500 font-medium flex-wrap">
@@ -397,15 +362,9 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
                         <Phone className="w-3.5 h-3.5 text-gray-400" />
                         <span className="font-mono">{user?.phone || "No phone"}</span>
                       </span>
-                      <span>•</span>
                       <span className="flex items-center gap-1">
                         <Building className="w-3.5 h-3.5 text-gray-400" />
                         <span>{toBlockAddress(user?.block) || "No Block Set"}</span>
-                      </span>
-                      <span>•</span>
-                      <span className="flex items-center gap-1">
-                        <Calendar className="w-3.5 h-3.5 text-gray-400" />
-                        <span>Member since {formatMemberDate(user?.createdAt)}</span>
                       </span>
                     </div>
                   </div>
@@ -413,10 +372,11 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
 
                 <button
                   onClick={() => setIsEditingProfile(!isEditingProfile)}
-                  className="p-2 sm:px-3 sm:py-1.5 rounded-xl bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shrink-0"
+                  className="min-w-11 min-h-11 justify-center sm:px-3 rounded-xl bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shrink-0"
                   title="Edit Profile"
+                  aria-label={isEditingProfile ? "Close" : "Edit Profile"}
                 >
-                  <Edit3 className="w-3.5 h-3.5" />
+                  <Pencil className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline">
                     {isEditingProfile ? "Close" : "Edit Profile"}
                   </span>
@@ -441,7 +401,7 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
                         type="text"
                         value={nameInput}
                         onChange={(e) => setNameInput(e.target.value)}
-                        className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-white text-gray-900 font-bold focus:outline-none focus:ring-2 focus:ring-amber-400"
+                        className="w-full min-h-12 px-3 rounded-xl border border-gray-200 bg-white text-base sm:text-sm text-gray-900 font-bold focus:outline-none focus:ring-2 focus:ring-amber-400"
                         placeholder="Enter full name"
                         required
                       />
@@ -458,7 +418,7 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
                           value={blockInput}
                           onChange={(e) => setBlockInput(e.target.value)}
                           placeholder="e.g. Block 14"
-                          className="w-full pl-9 pr-3 py-2 rounded-xl border border-gray-200 bg-white text-gray-900 font-bold placeholder:text-gray-400 placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-amber-400"
+                          className="w-full min-h-12 pl-9 pr-3 rounded-xl border border-gray-200 bg-white text-base sm:text-sm text-gray-900 font-bold placeholder:text-gray-400 placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-amber-400"
                         />
                         <datalist id="profileEditBlockOptions">
                           {Array.from({ length: 28 }, (_, i) => (
@@ -473,52 +433,20 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
                     <button
                       type="button"
                       onClick={() => setIsEditingProfile(false)}
-                      className="px-3 py-1.5 rounded-xl border border-gray-300 text-xs font-bold text-gray-600 hover:bg-gray-100 cursor-pointer"
+                      className="min-h-11 px-4 rounded-xl border border-gray-300 text-sm font-bold text-gray-600 hover:bg-gray-100 cursor-pointer"
                     >
                       Cancel
                     </button>
                     <button
                       type="submit"
                       disabled={savingProfile}
-                      className="px-4 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-xs cursor-pointer disabled:opacity-60"
+                      className="min-h-11 px-4 rounded-xl bg-amber-500 hover:bg-amber-700 text-white text-sm font-bold shadow-xs cursor-pointer disabled:opacity-60"
                     >
                       {savingProfile ? "Saving..." : "Save Changes"}
                     </button>
                   </div>
                 </form>
               )}
-
-              {/* Customer Delivery Stats Strip */}
-              <div className="grid grid-cols-3 gap-2.5 pt-3 border-t border-gray-100 text-center">
-                <div className="p-3 rounded-2xl bg-gray-50 border border-gray-100">
-                  <span className="text-[10px] uppercase font-bold text-gray-500 block">
-                    Total Orders
-                  </span>
-                  <span className="text-base sm:text-xl font-black text-gray-950 mt-0.5 block">
-                    {stats?.totalOrders ?? orders.length}
-                  </span>
-                </div>
-
-                <div className="p-3 rounded-2xl bg-amber-50/70 border border-amber-200/60">
-                  <span className="text-[10px] uppercase font-bold text-amber-800 block">
-                    Total Spent
-                  </span>
-                  <span className="text-base sm:text-xl font-black text-amber-950 mt-0.5 block">
-                    {stats?.totalSpent ?? 0}{" "}
-                    <span className="text-[11px] font-bold text-amber-800">Birr</span>
-                  </span>
-                </div>
-
-                <div className="p-3 rounded-2xl bg-emerald-50/70 border border-emerald-200/60">
-                  <span className="text-[10px] uppercase font-bold text-emerald-800 block">
-                    Favorite
-                  </span>
-                  <span className="text-base sm:text-xl font-black text-emerald-950 mt-0.5 block capitalize truncate">
-                    {FOOD_EMOJIS[stats?.favoriteFood || "ertib"] || "🍲"}{" "}
-                    {stats?.favoriteFood || "Ertib"}
-                  </span>
-                </div>
-              </div>
             </section>
 
             {/* Desktop Navigation Sidebar (visible on lg:) */}
@@ -536,7 +464,7 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
                   <span>Order History</span>
                 </div>
                 <span
-                  className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
+                  className={`text-[0.6875rem] font-black px-2 py-0.5 rounded-full ${
                     activeTab === "history"
                       ? "bg-white/20 text-white"
                       : "bg-gray-100 text-gray-700"
@@ -567,7 +495,7 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
                 }`}
               >
                 <KeyRound className="w-4 h-4" />
-                <span>Security & Password</span>
+                <span>Password</span>
               </button>
 
               <button
@@ -579,7 +507,7 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
                 }`}
               >
                 <HelpCircle className="w-4 h-4" />
-                <span>Help & Notifications</span>
+                <span>Help</span>
               </button>
 
               <div className="pt-2 border-t border-gray-100 mt-1">
@@ -588,7 +516,7 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
                   className="w-full px-4 py-2.5 rounded-2xl text-xs font-bold text-rose-600 hover:bg-rose-50 transition flex items-center gap-2.5 cursor-pointer"
                 >
                   <LogOut className="w-4 h-4" />
-                  <span>Sign Out of Account</span>
+                  <span>Log Out</span>
                 </button>
               </div>
             </nav>
@@ -596,51 +524,32 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
 
           {/* Right Column (Desktop 8 cols): Tab Content Panel */}
           <div className="lg:col-span-8 space-y-6">
-            {/* Mobile Section Navigation Tabs (hidden on lg:) */}
-            <div className="lg:hidden flex items-center gap-2 overflow-x-auto no-scrollbar py-1 border-b border-gray-200">
-              <button
-                onClick={() => setActiveTab("history")}
-                className={`pb-2 px-3 text-xs sm:text-sm font-extrabold transition-all border-b-2 shrink-0 cursor-pointer ${
-                  activeTab === "history"
-                    ? "border-amber-500 text-amber-700"
-                    : "border-transparent text-gray-500 hover:text-gray-900"
-                }`}
-              >
-                Order History ({orders.length})
-              </button>
-
-              <button
-                onClick={() => setActiveTab("address")}
-                className={`pb-2 px-3 text-xs sm:text-sm font-extrabold transition-all border-b-2 shrink-0 cursor-pointer ${
-                  activeTab === "address"
-                    ? "border-amber-500 text-amber-700"
-                    : "border-transparent text-gray-500 hover:text-gray-900"
-                }`}
-              >
-                Dorm & Delivery Block
-              </button>
-
-              <button
-                onClick={() => setActiveTab("security")}
-                className={`pb-2 px-3 text-xs sm:text-sm font-extrabold transition-all border-b-2 shrink-0 cursor-pointer ${
-                  activeTab === "security"
-                    ? "border-amber-500 text-amber-700"
-                    : "border-transparent text-gray-500 hover:text-gray-900"
-                }`}
-              >
-                Security & Password
-              </button>
-
-              <button
-                onClick={() => setActiveTab("support")}
-                className={`pb-2 px-3 text-xs sm:text-sm font-extrabold transition-all border-b-2 shrink-0 cursor-pointer ${
-                  activeTab === "support"
-                    ? "border-amber-500 text-amber-700"
-                    : "border-transparent text-gray-500 hover:text-gray-900"
-                }`}
-              >
-                Help & Notifications
-              </button>
+            {/* On phones all four sections are in view, none hides off the screen. */}
+            <div className="lg:hidden grid grid-cols-4 gap-2">
+              {[
+                ["history", "Orders", Clock],
+                ["address", "Block", MapPin],
+                ["security", "Password", KeyRound],
+                ["support", "Help", HelpCircle],
+              ].map(([tab, label, icon]) => {
+                const Icon = icon;
+                return (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setActiveTab(tab)}
+                  aria-pressed={activeTab === tab}
+                  className={`min-h-14 px-1 py-2 rounded-2xl text-xs font-extrabold flex flex-col items-center justify-center gap-1 transition cursor-pointer ${
+                    activeTab === tab
+                      ? "bg-amber-500 text-white shadow-xs"
+                      : "bg-white text-gray-700 border border-gray-200"
+                  }`}
+                >
+                  <Icon className="w-5 h-5" />
+                  <span>{label}</span>
+                </button>
+                );
+              })}
             </div>
 
         {/* TAB 1: ORDER HISTORY */}
@@ -651,7 +560,7 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
               <div className="flex items-center gap-1.5">
                 <button
                   onClick={() => setOrderFilter("all")}
-                  className={`px-3 py-1 rounded-full text-xs font-bold transition cursor-pointer ${
+                  className={`min-h-10 px-3 rounded-full text-xs font-bold transition cursor-pointer ${
                     orderFilter === "all"
                       ? "bg-amber-500 text-white"
                       : "bg-white text-gray-700 border border-gray-200"
@@ -661,17 +570,17 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
                 </button>
                 <button
                   onClick={() => setOrderFilter("active")}
-                  className={`px-3 py-1 rounded-full text-xs font-bold transition cursor-pointer ${
+                  className={`min-h-10 px-3 rounded-full text-xs font-bold transition cursor-pointer ${
                     orderFilter === "active"
                       ? "bg-amber-500 text-white"
                       : "bg-white text-gray-700 border border-gray-200"
                   }`}
                 >
-                  Active ({orders.filter((o) => !["delivered", "canceled"].includes(o.status)).length})
+                  Active ({orders.filter(isActiveOrder).length})
                 </button>
                 <button
                   onClick={() => setOrderFilter("delivered")}
-                  className={`px-3 py-1 rounded-full text-xs font-bold transition cursor-pointer ${
+                  className={`min-h-10 px-3 rounded-full text-xs font-bold transition cursor-pointer ${
                     orderFilter === "delivered"
                       ? "bg-amber-500 text-white"
                       : "bg-white text-gray-700 border border-gray-200"
@@ -683,7 +592,7 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
 
               <Link
                 to="/order"
-                className="text-xs font-extrabold text-amber-800 hover:underline flex items-center gap-1"
+                className="min-h-10 text-sm font-extrabold text-amber-800 hover:underline flex items-center gap-1"
               >
                 <span>+ New Order</span>
               </Link>
@@ -710,7 +619,7 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
                 </div>
                 <Link
                   to="/menu"
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-xs shadow-xs transition"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-700 text-white font-extrabold text-xs shadow-xs transition"
                 >
                   <Utensils className="w-4 h-4" />
                   <span>Explore Campus Menu</span>
@@ -719,20 +628,11 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
             ) : (
               <div className="space-y-3">
                 {filteredOrders.map((ord) => {
-                  let items = [];
-                  try {
-                    items = Array.isArray(ord.items)
-                      ? ord.items
-                      : typeof ord.items === "string"
-                        ? JSON.parse(ord.items || "[]")
-                        : [];
-                  } catch {
-                    items = [];
-                  }
-
-                  const isDelivered = ord.status === "delivered";
-                  const isCancelled = ord.status === "canceled";
-                  const isActive = !isDelivered && !isCancelled;
+                  const items = getOrderItems(ord);
+                  const isDelivered = getStatus(ord) === "delivered";
+                  const isCancelled = ["canceled", "no_show"].includes(
+                    getStatus(ord),
+                  );
 
                   return (
                     <div
@@ -748,8 +648,9 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
                           <button
                             type="button"
                             onClick={() => handleCopyTracking(ord.trackingCode)}
-                            className="p-1 rounded-md text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition"
+                            className="grid place-items-center w-10 h-10 -my-2 rounded-xl text-gray-500 hover:text-gray-700 hover:bg-gray-100 transition"
                             title="Copy tracking code"
+                            aria-label="Copy tracking code"
                           >
                             {copiedCode === ord.trackingCode ? (
                               <Check className="w-3.5 h-3.5 text-emerald-600" />
@@ -761,15 +662,15 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
 
                         <div className="flex items-center gap-1.5">
                           <span
-                            className={`text-[10px] uppercase font-black px-2.5 py-0.5 rounded-full border ${
+                            className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${
                               isDelivered
                                 ? "bg-emerald-50 text-emerald-800 border-emerald-300"
                                 : isCancelled
                                   ? "bg-rose-50 text-rose-800 border-rose-300"
-                                  : "bg-amber-50 text-amber-800 border-amber-300 animate-pulse"
+                                  : "bg-amber-50 text-amber-800 border-amber-300"
                             }`}
                           >
-                            {ord.status}
+                            {getStatusLabel(ord)}
                           </span>
                         </div>
                       </div>
@@ -784,8 +685,13 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
                             <span className="font-semibold flex items-center gap-1.5">
                               <span>{FOOD_EMOJIS[it.foodType || "ertib"] || "🍲"}</span>
                               <span>
-                                {it.quantity || 1}x {it.foodType || "Ertib"}
-                                {it.ertibType === "special" ? " (Special)" : ""}
+                                {it.quantity || 1} ×{" "}
+                                {[
+                                  FOOD_TYPE_LABELS[it.foodType || "ertib"],
+                                  describeOptions(it),
+                                ]
+                                  .filter(Boolean)
+                                  .join(", ")}
                               </span>
                             </span>
                           </div>
@@ -793,7 +699,7 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
                       </div>
 
                       {/* Info Bar: Location & Date */}
-                      <div className="flex items-center justify-between text-[11px] text-gray-500 font-medium pt-2 border-t border-gray-100">
+                      <div className="flex items-center justify-between text-xs text-gray-500 font-medium pt-2 border-t border-gray-100">
                         <span className="flex items-center gap-1">
                           <MapPin className="w-3.5 h-3.5 text-gray-400" />
                           <span className="truncate max-w-[150px] sm:max-w-xs">
@@ -806,8 +712,8 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
                       {/* Bottom Row: Total & Action Buttons */}
                       <div className="pt-2 flex items-center justify-between gap-3 border-t border-gray-100">
                         <div>
-                          <span className="text-[10px] text-gray-400 font-bold block uppercase">
-                            Total Paid
+                          <span className="text-[0.6875rem] text-gray-400 font-bold block uppercase">
+                            Total
                           </span>
                           <span className="font-black text-sm sm:text-base text-gray-950">
                             {ord.total}{" "}
@@ -821,19 +727,21 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
                           <button
                             type="button"
                             onClick={() => handleReorder(ord)}
-                            className="px-3 py-1.5 rounded-xl border border-gray-200 hover:bg-gray-50 active:bg-gray-100 text-xs font-bold text-gray-700 transition flex items-center gap-1 cursor-pointer"
+                            className="min-h-11 px-3 rounded-xl border border-gray-200 hover:bg-gray-50 active:bg-gray-100 text-xs font-bold text-gray-700 transition flex items-center gap-1 cursor-pointer"
                           >
                             <RotateCcw className="w-3.5 h-3.5 text-amber-600" />
-                            <span>Reorder</span>
+                            <span>Order again</span>
                           </button>
 
-                          <Link
-                            to={`/track/${encodeURIComponent(ord.trackingCode)}`}
-                            className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold shadow-xs transition flex items-center gap-1"
-                          >
-                            <Bike className="w-3.5 h-3.5" />
-                            <span>Track</span>
-                          </Link>
+                          {isActiveOrder(ord) && (
+                            <Link
+                              to={`/track/${encodeURIComponent(ord.trackingCode)}`}
+                              className="min-h-11 px-4 rounded-xl bg-amber-500 hover:bg-amber-700 text-white text-xs font-extrabold shadow-xs transition flex items-center gap-1"
+                            >
+                              <Bike className="w-3.5 h-3.5" />
+                              <span>Track</span>
+                            </Link>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -853,11 +761,8 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
               </div>
               <div>
                 <h3 className="font-black text-base text-gray-950">
-                  Default Campus Dorm Address
+                  Your block
                 </h3>
-                <p className="text-xs text-gray-500 font-medium">
-                  Automatically populates during checkout for faster food deliveries.
-                </p>
               </div>
             </div>
 
@@ -882,17 +787,14 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
                     ))}
                   </datalist>
                 </div>
-                <p className="text-[11px] text-gray-400 font-medium">
-                  Delivery riders bring your food directly to this dorm block gate or entrance.
-                </p>
               </div>
 
               <button
                 type="submit"
                 disabled={savingProfile}
-                className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-xs sm:text-sm shadow-xs transition cursor-pointer disabled:opacity-60"
+                className="w-full sm:w-auto min-h-12 px-6 rounded-xl bg-amber-500 hover:bg-amber-700 text-white font-extrabold text-sm shadow-xs transition cursor-pointer disabled:opacity-60"
               >
-                {savingProfile ? "Saving Address..." : "Save Delivery Address"}
+                {savingProfile ? "Saving..." : "Save block"}
               </button>
             </form>
           </section>
@@ -907,11 +809,8 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
               </div>
               <div>
                 <h3 className="font-black text-base text-gray-950">
-                  Account Security
+                  Change password
                 </h3>
-                <p className="text-xs text-gray-500 font-medium">
-                  Update your account password to protect your delivery orders.
-                </p>
               </div>
             </div>
 
@@ -931,7 +830,7 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
                   type="password"
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-amber-400"
+                  className="w-full min-h-12 px-3.5 rounded-xl border border-gray-200 text-base sm:text-sm font-bold focus:outline-none focus:ring-2 focus:ring-amber-400"
                   placeholder="Enter current password"
                   required
                 />
@@ -946,7 +845,7 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
                     type="password"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-amber-400"
+                    className="w-full min-h-12 px-3.5 rounded-xl border border-gray-200 text-base sm:text-sm font-bold focus:outline-none focus:ring-2 focus:ring-amber-400"
                     placeholder="Min 4 characters"
                     required
                   />
@@ -959,7 +858,7 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
                     type="password"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-amber-400"
+                    className="w-full min-h-12 px-3.5 rounded-xl border border-gray-200 text-base sm:text-sm font-bold focus:outline-none focus:ring-2 focus:ring-amber-400"
                     placeholder="Repeat new password"
                     required
                   />
@@ -969,25 +868,17 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
               <button
                 type="submit"
                 disabled={savingPassword}
-                className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-xs sm:text-sm shadow-xs transition cursor-pointer disabled:opacity-60"
+                className="w-full sm:w-auto min-h-12 px-6 rounded-xl bg-amber-500 hover:bg-amber-700 text-white font-extrabold text-sm shadow-xs transition cursor-pointer disabled:opacity-60"
               >
                 {savingPassword ? "Updating Password..." : "Update Password"}
               </button>
             </form>
 
-            <div className="pt-4 border-t border-gray-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-              <div>
-                <span className="font-extrabold text-xs sm:text-sm text-gray-950 block">
-                  Sign Out of Account
-                </span>
-                <span className="text-[11px] text-gray-500 font-medium">
-                  Safely disconnect your account session from this browser.
-                </span>
-              </div>
+            <div className="lg:hidden pt-4 border-t border-gray-100">
               <button
                 type="button"
                 onClick={handleLogout}
-                className="px-4 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                className="min-h-11 px-4 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-sm font-bold transition flex items-center gap-1.5 cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span>Log Out</span>
@@ -1007,11 +898,8 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
                 </div>
                 <div>
                   <h3 className="font-black text-sm sm:text-base text-gray-950">
-                    Live Order Notifications
+                    Order alerts
                   </h3>
-                  <p className="text-xs text-gray-500 font-medium">
-                    Get instant phone alerts when your food is being prepared and arriving.
-                  </p>
                 </div>
               </div>
 
@@ -1024,7 +912,7 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
                 <button
                   type="button"
                   onClick={handleEnablePush}
-                  className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold shadow-xs transition shrink-0 cursor-pointer"
+                  className="min-h-11 px-4 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-extrabold shadow-xs transition shrink-0 cursor-pointer"
                 >
                   Enable Alerts
                 </button>
@@ -1039,11 +927,8 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
                 </div>
                 <div>
                   <h3 className="font-black text-sm sm:text-base text-gray-950">
-                    Need Help With An Order?
+                    Need help?
                   </h3>
-                  <p className="text-xs text-gray-500 font-medium">
-                    Reach out to our campus kitchen and delivery team directly.
-                  </p>
                 </div>
               </div>
 
@@ -1056,7 +941,7 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
                     <Phone className="w-4 h-4 text-emerald-600" />
                     <div>
                       <span className="font-bold text-gray-900 block">Phone Call</span>
-                      <span className="text-[11px] text-gray-500 font-mono">
+                      <span className="text-xs text-gray-500 font-mono">
                         +251 95 472 4664
                       </span>
                     </div>
@@ -1074,7 +959,7 @@ export default function Profile({ user: propUser, setUser: propSetUser }) {
                     <span className="text-base">✈️</span>
                     <div>
                       <span className="font-bold text-gray-900 block">Telegram Support</span>
-                      <span className="text-[11px] text-gray-500">
+                      <span className="text-xs text-gray-500">
                         @fetandelivery
                       </span>
                     </div>

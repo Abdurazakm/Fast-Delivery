@@ -51,7 +51,7 @@ export default class AppErrorBoundary extends Component {
           <button
             type="button"
             onClick={() => window.location.reload()}
-            style={{ ...buttonStyle, background: "#b45309", color: "#fff" }}
+            style={{ ...buttonStyle, background: "#e17100", color: "#fff" }}
           >
             Reload
           </button>

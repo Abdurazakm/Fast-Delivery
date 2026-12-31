@@ -176,6 +176,19 @@ export default function ItemCustomizer({
               <div className="flex flex-wrap gap-2 text-xs sm:text-sm">
                 <button
                   type="button"
+                  onClick={() => toggleItemField(index, "Felafil")}
+                  aria-pressed={Boolean(item.Felafil)}
+                  className={`py-2.5 px-3 min-h-[42px] rounded-xl font-extrabold border-2 transition cursor-pointer active:scale-98 ${
+                    item.Felafil
+                      ? "bg-amber-500 text-white border-amber-500 shadow-xs"
+                      : "bg-white text-gray-800 border-gray-200 hover:border-amber-300"
+                  }`}
+                >
+                  {item.Felafil ? "Felafil" : "No Felafil"}
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => toggleItemField(index, "spices")}
                   aria-pressed={Boolean(item.spices)}
                   className={`py-2.5 px-3 min-h-[42px] rounded-xl font-extrabold border-2 transition cursor-pointer active:scale-98 ${

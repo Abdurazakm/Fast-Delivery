@@ -37,7 +37,10 @@ test("sign-up shows its success message and opens the profile", async ({ page })
 });
 
 test("a rendering error shows a way out instead of a blank screen", async ({ page }) => {
-  await mockApi(page, { cutoffTime: null }); // Bad data the order page cannot handle.
+  await mockApi(page);
+  await page.route("**/src/pages/Orders.jsx*", route => route.fulfill({
+    contentType: "application/javascript", body: "export default function Orders() { throw new Error('broken page'); }",
+  }));
   await page.goto("/order");
   await expect(page.getByRole("heading", { name: "Something went wrong" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Reload" })).toBeVisible();

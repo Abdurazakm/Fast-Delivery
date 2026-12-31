@@ -39,6 +39,10 @@ const {
 } = require("../socket");
 const { sendNotificationForOrder, sendNotificationToUser } = require("../services/pushNotificationService");
 const { maskTrackingCode } = require("../utils/masking");
+const {
+  getStatusMessage,
+  getPaymentMessage,
+} = require("../utils/customerMessages");
 const fs = require("fs");
 const path = require("path");
 const { parseReceiptText } = require("../utils/receiptParser");
@@ -184,6 +188,51 @@ function buildUnavailableItemsResponse(unavailableFoodTypes = []) {
     message: `These items are currently unavailable: ${itemLabels.join(", ")}. Please update your order items.`,
     code: "ITEM_UNAVAILABLE",
     unavailableItems: unavailableFoodTypes,
+  };
+}
+
+/**
+ * Tells the customer, with the same words on their phone and on the website, so
+ * a phone that gets both shows it once.
+ */
+function tellCustomer(order, { title, message }, data) {
+  const page = `/track/${order.trackingCode}`;
+  const url = data.type === "status" ? page : `${page}#payment-card`;
+
+  sendNotificationForOrder(order, {
+    title,
+    body: message,
+    url,
+    data: { ...data, url },
+  }).catch((err) => console.error("❌ Customer push failed:", err?.message));
+
+  emitTargetedOrderNotification(order, { ...data, title, message, url });
+}
+
+function tellAboutNewOrder(order) {
+  if (order.paymentMethod === "online" && order.paymentStatus !== "paid") {
+    tellCustomer(order, getPaymentMessage(order), { type: "payment" });
+  } else {
+    tellCustomer(order, getStatusMessage(order), {
+      type: "status",
+      status: order.status,
+    });
+  }
+}
+
+/** Why the customer can't change or cancel this order any more, if so. */
+function getChangeRefusal(order, user) {
+  if (user?.role === "admin") return null;
+  const reason = {
+    arrived: "Your food is already at your block, so this order can't be changed.",
+    delivered: "This order was already delivered, so it can't be changed.",
+    no_show: "This order is already closed. Please call us.",
+    canceled: "This order was canceled. Please place a new order instead.",
+  }[order.status];
+  if (!reason) return null;
+  return {
+    message: reason,
+    code: order.status === "canceled" ? "ORDER_CANCELED" : "ORDER_CLOSED",
   };
 }
 
@@ -382,48 +431,7 @@ router.post(
         url: `/track/${order.trackingCode}`,
       });
 
-      // Send notification directly to customer device(s)
-      if (order.paymentMethod === "online") {
-        sendNotificationForOrder(order, {
-          title: `💳 Complete Payment for Order (${maskedCode})`,
-          body: `Hi ${customerName}, please complete your transfer of ${total} Birr via Telebirr or CBE and upload your receipt screenshot.`,
-          url: `/track/${order.trackingCode}#payment-card`,
-          data: {
-            orderId: order.id,
-            trackingCode: order.trackingCode,
-            type: "payment",
-            url: `/track/${order.trackingCode}#payment-card`,
-          },
-        }).catch((err) => console.error("❌ Order payment push failed:", err?.message));
-
-        emitTargetedOrderNotification(order, {
-          title: "💳 Complete Your Payment",
-          message: `Please complete transfer of ${total} Birr via Telebirr or CBE and upload receipt to begin preparation.`,
-          trackingCode: order.trackingCode,
-          url: `/track/${order.trackingCode}#payment-card`,
-          type: "payment",
-        });
-      } else {
-        sendNotificationForOrder(order, {
-          title: `Order (${maskedCode}) Confirmed 🎉`,
-          body: `Hi ${customerName}, your order (${maskedCode}) is confirmed. Total: ${total} Birr (Pay on delivery).`,
-          url: `/track/${order.trackingCode}`,
-          data: {
-            orderId: order.id,
-            trackingCode: order.trackingCode,
-            type: "status",
-            url: `/track/${order.trackingCode}`,
-          },
-        }).catch((err) => console.error("❌ Order confirmation push failed:", err?.message));
-
-        emitTargetedOrderNotification(order, {
-          title: "Order Confirmed 🎉",
-          message: `Your order (${maskedCode}) is confirmed. Total: ${total} Birr (Cash on delivery).`,
-          trackingCode: order.trackingCode,
-          url: `/track/${order.trackingCode}`,
-          type: "status",
-        });
-      }
+      tellAboutNewOrder(order);
 
       // Send SMS (non-blocking)
       const smsText =
@@ -579,49 +587,7 @@ router.post("/manual", authMiddleware, adminOrEmployMiddleware, async (req, res)
     emitOrderUpdated(order, "created");
 
     const maskedCode = maskTrackingCode(order.trackingCode);
-    if (order.paymentMethod === "online" && order.paymentStatus !== "paid") {
-      sendNotificationForOrder(order, {
-        title: `💳 Complete Payment for Order (${maskedCode})`,
-        body: `Hi ${effectiveCustomerName}, please complete your transfer of ${total} Birr via Telebirr or CBE and upload receipt to begin preparation.`,
-        url: `/track/${order.trackingCode}#payment-card`,
-        data: {
-          orderId: order.id,
-          trackingCode: order.trackingCode,
-          type: "payment",
-          url: `/track/${order.trackingCode}#payment-card`,
-        },
-      }).catch((err) => console.error("❌ Manual order payment push failed:", err?.message));
-
-      emitTargetedOrderNotification(order, {
-        title: "💳 Complete Your Payment",
-        message: `Please complete transfer of ${total} Birr via Telebirr or CBE and upload receipt to begin preparation.`,
-        trackingCode: order.trackingCode,
-        url: `/track/${order.trackingCode}#payment-card`,
-        type: "payment",
-      });
-    } else {
-      sendNotificationForOrder(order, {
-        title: `Order (${maskedCode}) Placed 🎉`,
-        body: `Hi ${effectiveCustomerName}, your order (${maskedCode}) has been placed. Total: ${total} Birr.`,
-        url: `/track/${order.trackingCode}`,
-        data: {
-          orderId: order.id,
-          trackingCode: order.trackingCode,
-          type: "status",
-          status: order.status || "pending",
-          url: `/track/${order.trackingCode}`,
-        },
-      }).catch((err) => console.error("❌ Manual order confirmation push failed:", err?.message));
-
-      emitTargetedOrderNotification(order, {
-        title: `Order (${maskedCode}) Placed 🎉`,
-        message: `Your order (${maskedCode}) has been placed. Total: ${total} Birr.`,
-        trackingCode: order.trackingCode,
-        url: `/track/${order.trackingCode}`,
-        type: "status",
-        status: order.status || "pending",
-      });
-    }
+    tellAboutNewOrder(order);
 
     // Optional SMS
     const smsText =
@@ -657,101 +623,6 @@ router.post("/manual", authMiddleware, adminOrEmployMiddleware, async (req, res)
     return res.status(500).json({ message: "Server error" });
   }
 });
-
-/**
- * ------------------------
- *  Notification Content Builders
- * ------------------------
- */
-function getOrderStatusNotification(status, trackingCode) {
-  const maskedCode = maskTrackingCode(trackingCode);
-  switch (status) {
-    case "pending":
-      return {
-        title: `Order (${maskedCode}) Received 📋`,
-        message: `Your order (${maskedCode}) has been received and queued in the kitchen.`,
-      };
-    case "in_progress":
-      return {
-        title: `Cooking Order (${maskedCode}) 🍳`,
-        message: `The kitchen is preparing your meal! Your rider will pick it up soon.`,
-      };
-    case "arrived":
-      return {
-        title: `Rider Arrived! (${maskedCode}) 🛵`,
-        message: `Your rider has arrived at your block! Please meet them to pick up your order.`,
-      };
-    case "delivered":
-      return {
-        title: `Order (${maskedCode}) Delivered 🎉`,
-        message: `Your order has been delivered successfully. Enjoy your delicious meal!`,
-      };
-    case "canceled":
-      return {
-        title: `Order (${maskedCode}) Canceled ❌`,
-        message: `Your order (${maskedCode}) has been canceled. Please contact support if you need help.`,
-      };
-    case "no_show":
-      return {
-        title: `Rider Waiting for (${maskedCode}) ⚠️`,
-        message: `Your rider is waiting at your delivery point but couldn't reach you. Please meet them or call back!`,
-      };
-    default: {
-      const formatted = String(status || "").replace("_", " ");
-      return {
-        title: `Order (${maskedCode}) Updated 🛵`,
-        message: `Your order (${maskedCode}) status is now ${formatted}.`,
-      };
-    }
-  }
-}
-
-function getOrderPaymentNotification(paymentStatus, updatedOrder) {
-  const maskedCode = maskTrackingCode(updatedOrder.trackingCode);
-  const total = updatedOrder.total ?? 0;
-  const paid = updatedOrder.amountPaid ?? 0;
-  const remaining = Math.max(0, total - paid);
-
-  switch (paymentStatus) {
-    case "paid":
-      return {
-        title: `Payment Confirmed! ✅`,
-        message: `Payment for order (${maskedCode}) has been verified and confirmed. Thank you!`,
-      };
-    case "rejected":
-      return {
-        title: `Payment Proof Rejected ❌`,
-        message: `Payment verification for order (${maskedCode}) could not be confirmed. Please check your transaction details or re-upload proof.`,
-      };
-    case "partially_paid":
-      return {
-        title: `Partial Payment Recorded ⚠️`,
-        message: `Partial payment of ${paid} ETB received for order (${maskedCode}). Remaining balance is ${remaining} ETB.`,
-      };
-    case "verifying":
-      return {
-        title: `Payment Under Review ⏳`,
-        message: `Payment proof for order (${maskedCode}) is currently being reviewed by our team.`,
-      };
-    case "pending_cash":
-      return {
-        title: `Cash on Delivery Selected 💵`,
-        message: `Order (${maskedCode}) will be paid in cash upon delivery (${total} Birr). Please prepare exact change.`,
-      };
-    case "unpaid":
-      return {
-        title: `Payment Status: Unpaid ℹ️`,
-        message: `Order (${maskedCode}) payment status is marked as unpaid.`,
-      };
-    default: {
-      const formatted = String(paymentStatus || "").replace("_", " ");
-      return {
-        title: `Payment Status Updated 💳`,
-        message: `Payment status for order (${maskedCode}) is now ${formatted}.`,
-      };
-    }
-  }
-}
 
 /**
  * ------------------------
@@ -797,28 +668,9 @@ router.put(
 
       emitOrderUpdated(updatedOrder, "status");
 
-      const { title: notificationTitle, message: notificationMessage } =
-        getOrderStatusNotification(status, updatedOrder.trackingCode);
-
-      // Send push notification ONLY to the customer device(s) that placed this order
-      sendNotificationForOrder(updatedOrder, {
-        title: notificationTitle,
-        body: notificationMessage,
-        url: `/track/${updatedOrder.trackingCode}`,
-        data: {
-          type: "status",
-          status,
-          orderId: String(updatedOrder.id),
-          trackingCode: updatedOrder.trackingCode,
-        },
-      }).catch((err) => console.error("❌ Customer push failed:", err?.message));
-
-      // Real-time targeted socket update ONLY to this order's owner and watching screens
-      emitTargetedOrderNotification(updatedOrder, {
+      tellCustomer(updatedOrder, getStatusMessage(updatedOrder), {
         type: "status",
         status,
-        title: notificationTitle,
-        message: notificationMessage,
       });
 
       res.json({ message: "Status updated", orderId: order.id });
@@ -905,30 +757,9 @@ router.put(
         socket.to(`order:${order.trackingCode}`).emit("order:payment-updated", updatedOrder);
       }
 
-      const { title: payTitle, message: payMsg } = getOrderPaymentNotification(
-        paymentStatus,
-        updatedOrder,
-      );
-
-      // Send push notification ONLY to the customer device(s) that placed this order
-      sendNotificationForOrder(updatedOrder, {
-        title: payTitle,
-        body: payMsg,
-        url: `/track/${updatedOrder.trackingCode}#payment-card`,
-        data: {
-          type: "payment-status",
-          paymentStatus,
-          orderId: String(updatedOrder.id),
-          trackingCode: updatedOrder.trackingCode,
-        },
-      }).catch((err) => console.error("❌ Customer payment push failed:", err?.message));
-
-      // Real-time targeted socket update ONLY to this order's owner and watching screens
-      emitTargetedOrderNotification(updatedOrder, {
+      tellCustomer(updatedOrder, getPaymentMessage(updatedOrder), {
         type: "payment-status",
         paymentStatus,
-        title: payTitle,
-        message: payMsg,
       });
 
       res.json({
@@ -1140,11 +971,11 @@ router.post(
         socket.to(`order:${order.trackingCode}`).emit("order:payment-updated", updatedOrder);
       }
 
+      // Only on the website: they sent it a moment ago.
       emitTargetedOrderNotification(updatedOrder, {
         type: "payment-status",
         paymentStatus: "verifying",
-        title: "Payment Receipt Submitted ⏳",
-        message: `Your payment receipt for (${maskedCode}) has been received and is under review.`,
+        ...getPaymentMessage(updatedOrder),
       });
 
       res.json({
@@ -1178,6 +1009,9 @@ router.get("/track/:code/edit", optionalAuthMiddleware, preventEmployeeOrderChan
         .status(404)
         .json({ message: "This order can't be changed any more." });
     }
+
+    const refusal = getChangeRefusal(order, req.user);
+    if (refusal) return res.status(409).json(refusal);
 
     res.json({
       id: order.id,
@@ -1224,12 +1058,8 @@ router.put(
 
       if (!order) return res.status(404).json({ message: "Order not found" });
 
-      if (order.status === "canceled" && req.user?.role !== "admin") {
-        return res.status(409).json({
-          message: "This order was canceled. Please place a new order instead.",
-          code: "ORDER_CANCELED",
-        });
-      }
+      const refusal = getChangeRefusal(order, req.user);
+      if (refusal) return res.status(409).json(refusal);
 
       let computedTotal = order.total;
       let builtItems = order.items;
@@ -1408,25 +1238,7 @@ router.put(
       }
 
       if (editNotice?.type === "shortfall") {
-        sendNotificationForOrder(updated, {
-          title: "⚠️ Remaining Balance Required",
-          body: `Hi ${updated.customerName}, your edited order has a remaining balance of ${editNotice.shortfall} Birr. Please upload proof of payment.`,
-          url: `/track/${updated.trackingCode}#payment-card`,
-          data: {
-            orderId: updated.id,
-            trackingCode: updated.trackingCode,
-            type: "payment",
-            url: `/track/${updated.trackingCode}#payment-card`,
-          },
-        }).catch((err) => console.error("❌ Shortfall push failed:", err?.message));
-
-        emitTargetedOrderNotification(updated, {
-          title: "⚠️ Remaining Balance Required",
-          message: `Please complete transfer of ${editNotice.shortfall} Birr and upload receipt to confirm your updated order.`,
-          trackingCode: updated.trackingCode,
-          url: `/track/${updated.trackingCode}#payment-card`,
-          type: "payment",
-        });
+        tellCustomer(updated, getPaymentMessage(updated), { type: "payment" });
       }
 
       res.json({
@@ -1464,7 +1276,10 @@ router.delete(
       const closedReason = {
         canceled: "This order is already canceled.",
         delivered: "This order was already delivered, so it can't be canceled.",
-        no_show: "This order is already closed. Please contact support.",
+        no_show: "This order is already closed. Please call us.",
+        arrived:
+          req.user?.role !== "admin" &&
+          "Your food is already at your block, so this order can't be canceled.",
       }[order.status];
       if (closedReason) {
         return res
@@ -1490,26 +1305,9 @@ router.delete(
       emitOrderUpdated(canceledOrder, "status");
 
       const maskedCode = maskTrackingCode(order.trackingCode);
-      const cancelTitle = `Order (${maskedCode}) Canceled ❌`;
-      const cancelMsg = `Your order (${maskedCode}) has been canceled.`;
-
-      sendNotificationForOrder(canceledOrder, {
-        title: cancelTitle,
-        body: cancelMsg,
-        url: `/track/${order.trackingCode}`,
-        data: {
-          type: "status",
-          status: "canceled",
-          orderId: String(order.id),
-          trackingCode: order.trackingCode,
-        },
-      }).catch((err) => console.error("❌ Customer cancellation push failed:", err?.message));
-
-      emitTargetedOrderNotification(canceledOrder, {
+      tellCustomer(canceledOrder, getStatusMessage(canceledOrder), {
         type: "status",
         status: "canceled",
-        title: cancelTitle,
-        message: cancelMsg,
       });
 
       // Tell staff when a canceled order has money attached to it.
@@ -1780,28 +1578,11 @@ router.delete("/:id", authMiddleware, adminMiddleware, async (req, res) => {
     await prisma.order.delete({ where: { id: parseInt(id) } });
     emitOrderDeleted(order);
 
-    const maskedCode = maskTrackingCode(order.trackingCode);
-    const cancelTitle = `Order (${maskedCode}) Canceled ❌`;
-    const cancelMsg = `Your order (${maskedCode}) has been canceled by staff.`;
-
-    sendNotificationForOrder(order, {
-      title: cancelTitle,
-      body: cancelMsg,
-      url: `/track/${order.trackingCode}`,
-      data: {
-        type: "status",
-        status: "canceled",
-        orderId: String(order.id),
-        trackingCode: order.trackingCode,
-      },
-    }).catch((err) => console.error("❌ Admin delete push failed:", err?.message));
-
-    emitTargetedOrderNotification(order, {
-      type: "status",
-      status: "canceled",
-      title: cancelTitle,
-      message: cancelMsg,
-    });
+    tellCustomer(
+      order,
+      getStatusMessage({ ...order, status: "canceled" }),
+      { type: "status", status: "canceled" },
+    );
 
     res.json({ message: "Order deleted successfully" });
   } catch (err) {

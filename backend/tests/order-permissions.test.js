@@ -13,6 +13,8 @@ let deletes;
 let adminAlerts;
 let removedUploads;
 let dbUser;
+let onPhone;
+let onWebsite;
 const availability = () => ({
   weeklyDays: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
   cutoffTime,
@@ -44,12 +46,15 @@ stub('../src/config/prisma', {
 });
 stub('../src/services/smsService', { sendSMS: async () => ({ status: 'mocked' }) });
 stub('../src/services/pushNotificationService', {
-  sendNotificationForOrder: async () => {}, sendNotificationToUser: async () => {},
+  sendNotificationForOrder: async (order, news) => { onPhone.push(news); }, sendNotificationToUser: async () => {},
 });
 stub('../src/socket', Object.fromEntries([
   'emitOrderUpdated', 'emitOrderDeleted', 'emitGlobalNotification',
   'emitAdminNotification', 'emitTargetedOrderNotification', 'getSocket',
-].map(name => [name, name === 'emitAdminNotification' ? alert => adminAlerts.push(alert) : () => {}])));
+].map(name => [name, {
+  emitAdminNotification: alert => adminAlerts.push(alert),
+  emitTargetedOrderNotification: (order, news) => onWebsite.push(news),
+}[name] || (() => {})])));
 stub('../src/utils/cloudinary', {
   uploadReceipt: { single: () => (req, res, next) => { req.file = { filename: 'mock-receipt.png' }; next(); } },
   getUploadedFileUrl: () => '/mock-receipt.png', deleteUploadedFile: async () => { removedUploads++; },
@@ -70,6 +75,7 @@ before(async () => {
 after(() => new Promise(resolve => server.close(resolve)));
 beforeEach(() => {
   cutoffTime = '23:59'; order = null; writes = 0; deletes = 0; adminAlerts = []; removedUploads = 0;
+  onPhone = []; onWebsite = [];
 });
 // The database role matches the token's unless a test passes its own account.
 async function request(method, path, role, body, account = { id: 17, name: 'Test', role }) {
@@ -353,11 +359,59 @@ test('a canceled order is kept with its payment details, and staff are told abou
   assert.equal(deletes, 0);
 });
 test('a finished order cannot be canceled', async () => {
-  for (const status of ['delivered', 'canceled', 'no_show']) {
+  for (const status of ['arrived', 'delivered', 'canceled', 'no_show']) {
     order = customerOrder({ status });
     assert.equal((await request('DELETE', '/track/FD-123456', null)).status, 409, status);
   }
   assert.equal(writes, 0);
+});
+test('food that is already at the block cannot be changed, except by an admin', async () => {
+  for (const [status, reason] of [
+    ['arrived', /already at your block/], ['delivered', /already delivered/], ['no_show', /call us/], ['canceled', /canceled/],
+  ]) {
+    order = customerOrder({ status });
+    for (const [method, path, body] of [
+      ['GET', '/track/FD-123456/edit'], ['PUT', '/track/FD-123456', { location: 'Block 2' }],
+    ]) {
+      const refused = await request(method, path, null, body);
+      if (method === 'GET' && status === 'canceled') assert.ok(refused.status >= 400);
+      else assert.equal(refused.status, 409, `${method} ${status}`);
+      if (refused.status === 409) assert.match(refused.body.message, reason);
+    }
+  }
+  assert.equal(writes, 0);
+  order = customerOrder({ status: 'arrived' });
+  assert.equal((await request('PUT', '/track/FD-123456', 'admin', { location: 'Block 2' })).status, 200);
+  assert.equal((await request('DELETE', '/track/FD-123456', 'admin')).status, 200);
+});
+test('customers hear the same plain words on their phone and on the website', async () => {
+  for (const [status, title] of [
+    ['in_progress', "We're cooking your food"], ['arrived', 'Your food is here!'],
+    ['delivered', 'Enjoy your food!'], ['no_show', "We can't reach you"], ['canceled', 'Your order was canceled'],
+  ]) {
+    onPhone = []; onWebsite = [];
+    order = customerOrder({ status: 'pending', paymentStatus: 'paid' });
+    assert.equal((await request('PUT', '/1/status', 'admin', { status })).status, 200, status);
+    assert.equal(onPhone.length, 1, status);
+    assert.equal(onWebsite.length, 1, status);
+    assert.equal(onPhone[0].title, title);
+    assert.equal(onWebsite[0].title, title);
+    assert.equal(onPhone[0].body, onWebsite[0].message);
+    assert.equal(onPhone[0].url, '/track/FD-123456');
+  }
+});
+test('news about the payment says what to do', async () => {
+  for (const [paymentStatus, extra, title] of [
+    ['rejected', {}, 'Check your payment'], ['paid', {}, 'We got your payment'],
+    ['rejected', { paymentMethod: 'cod' }, 'Pay 290 Birr in cash'],
+  ]) {
+    onPhone = []; onWebsite = [];
+    order = customerOrder(extra);
+    const response = await request('PUT', '/1/payment-status', 'admin', { paymentStatus });
+    assert.equal(response.status, 200, JSON.stringify(response.body));
+    assert.deepEqual([onPhone[0]?.title, onWebsite[0]?.title], [title, title]);
+    assert.equal(onPhone[0].url, '/track/FD-123456#payment-card');
+  }
 });
 test('a canceled order takes no more edits or receipts from the customer', async () => {
   order = customerOrder({ status: 'canceled', paymentStatus: 'unpaid', amountPaid: 0 });

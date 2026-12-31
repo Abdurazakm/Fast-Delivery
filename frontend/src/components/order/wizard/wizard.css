@@ -1,12 +1,14 @@
 /* The customer's step-by-step order page.
-   Orange is always the next step, dark brown is always what is chosen. */
+   Every button is orange, the colour of "Delivery" in the header, with white words:
+   the next step, the chosen answer and a switch that is on. What is not chosen is
+   white. */
 .order-page:has(.order-wizard) {
   background: #faf5ee;
 }
 .order-wizard {
   --ow-page: #faf5ee;
   --ow-ink: #2b1408;
-  --ow-orange: #ff9a0d;
+  --ow-orange: var(--color-amber-600); /* "Delivery" in the header */
   --ow-soft: #ffefd6;
   --ow-line: #f0e6da;
   --ow-muted: #725b4a;
@@ -16,24 +18,6 @@
   padding: 0.5rem 1rem 11rem;
   color: var(--ow-ink);
 }
-/* One colour per topping, the same on every screen: pale when it is off. */
-.order-wizard .is-spice {
-  --tone: #b85c00;
-  --tint: #ffedcf;
-}
-.order-wizard .is-ketchup {
-  --tone: #d0281b;
-  --tint: #ffe3dd;
-}
-.order-wizard .is-extra-ketchup {
-  --tone: #99154f;
-  --tint: #fbe0ec;
-}
-.order-wizard .is-felafil {
-  --tone: #3a7d1f;
-  --tint: #e2f2d6;
-}
-
 .order-wizard button {
   cursor: pointer;
   transition:
@@ -160,15 +144,18 @@
   padding: 0.5rem 1rem;
   border-radius: 20px;
   background: var(--ow-orange);
-  box-shadow: 0 12px 22px -12px #e07d00;
-  color: var(--ow-ink);
+  box-shadow: 0 12px 22px -12px var(--ow-orange);
+  color: #fff;
   font-size: 1.2rem;
   font-weight: 800;
   letter-spacing: -0.01em;
   text-align: center;
 }
-.order-wizard .ow-main-button:hover:not(:disabled) {
-  background: #ffab33;
+/* Only with a mouse: on a phone the last tapped button would keep this shade. */
+@media (hover: hover) {
+  .order-wizard .ow-main-button:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--ow-orange) 93%, #000);
+  }
 }
 .order-wizard .ow-main-button:disabled {
   background: var(--ow-line);
@@ -191,7 +178,7 @@
   margin-bottom: 0.85rem;
   padding: 0.5rem 0.9rem 0.5rem 0.5rem;
   border-radius: 24px;
-  background: var(--ow-ink);
+  background: var(--ow-orange);
   box-shadow: var(--ow-shadow);
   color: #fff;
   text-align: left;
@@ -214,7 +201,6 @@
   position: absolute;
   top: 0.75rem;
   right: 1.1rem;
-  color: #ffb54d;
   white-space: nowrap;
 }
 .ow-usual-text {
@@ -233,7 +219,6 @@
   align-items: center;
   gap: clamp(0.5rem, 3vw, 0.9rem);
   width: 100%;
-  /* Low enough for all four toppings on a small phone. */
   min-height: clamp(3.3rem, 9.6svh, 5.75rem);
   margin-bottom: 0.5rem;
   padding: 0.5rem clamp(0.8rem, 4.5vw, 1.1rem);
@@ -258,40 +243,21 @@
   letter-spacing: 0;
 }
 /* An icon in a soft circle. */
-.ow-details svg {
+.ow-details button > svg {
   flex: none;
-  width: 2.6rem;
-  height: 2.6rem;
-  padding: 0.62rem;
+  width: 2.3rem;
+  height: 2.3rem;
+  padding: 0.55rem;
   border-radius: 50%;
   background: var(--ow-soft);
 }
 
-/* The full colour of a topping sweeps in from its switch. */
+/* The five toppings share the room between the sizes and the bar, so none hides
+   on a small phone. */
 .order-wizard .ow-topping {
-  position: relative;
-  overflow: hidden;
-  isolation: isolate;
-  background: var(--tint);
-  box-shadow: none;
-  /* No fade of its own, the sweep below shows the new colour. */
-  transition: transform 0.15s;
-}
-.ow-topping::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: var(--tint);
-  clip-path: circle(150% at 0 50%);
-}
-.order-wizard .ow-topping[aria-checked="true"] {
-  background: var(--tone);
-  color: #fff;
-}
-.ow-topping[aria-checked="true"]::before {
-  clip-path: circle(0% at 0 50%);
-  transition: clip-path 0.35s ease-out;
+  min-height: clamp(2.75rem, calc((100svh - 23.4rem) / 5), 5rem);
+  margin-bottom: clamp(0.35rem, 1svh, 0.5rem);
+  padding-block: 0.25rem;
 }
 .ow-topping > span {
   font-weight: 600;
@@ -303,6 +269,7 @@
   height: 2.1rem;
   border-radius: 2rem;
   background: #8f8177;
+  transition: background-color 0.2s;
 }
 .ow-switch::after {
   content: "";
@@ -316,8 +283,9 @@
   box-shadow: 0 1px 3px #2b140866;
   transition: transform 0.2s cubic-bezier(0.3, 1.4, 0.6, 1);
 }
+/* Only the switch shows on and off, the card stays the same. */
 [aria-checked="true"] .ow-switch {
-  background: #ffffff59;
+  background: var(--ow-orange);
 }
 [aria-checked="true"] .ow-switch::after {
   transform: translateX(1.5rem);
@@ -340,7 +308,7 @@
   line-height: 1.2;
 }
 .order-wizard .ow-pair [aria-pressed="true"] {
-  background: var(--ow-ink);
+  background: var(--ow-orange);
   color: #fff;
 }
 .ow-pair b {
@@ -362,8 +330,8 @@
   height: 1.35rem;
   padding: 0.25rem;
   border-radius: 50%;
-  background: var(--ow-orange);
-  color: var(--ow-ink);
+  background: var(--ow-ink);
+  color: #fff;
   stroke-width: 4;
 }
 
@@ -388,6 +356,7 @@
 }
 .order-wizard .ow-stepper button:last-child {
   background: var(--ow-orange);
+  color: #fff;
 }
 .order-wizard .ow-stepper button:disabled {
   background: none;
@@ -484,14 +453,11 @@
 .ow-tag {
   padding: 0.15rem 0.5rem;
   border-radius: 1rem;
-  background: var(--tone, var(--ow-line));
+  background: var(--ow-soft);
   color: var(--ow-ink);
   font-size: 0.8rem;
   font-weight: 700;
   line-height: 1.35;
-}
-.ow-tag[class*="is-"] {
-  color: #fff;
 }
 
 /* Block and phone */
@@ -512,11 +478,9 @@
   grid-column: 1 / -1;
   font-size: 1.05rem;
 }
-.ow-blocks button:active {
-  background: var(--ow-orange);
-}
+.order-wizard .ow-blocks button:active,
 .order-wizard .ow-blocks .is-current {
-  background: var(--ow-ink);
+  background: var(--ow-orange);
   color: #fff;
 }
 .ow-input {
@@ -597,7 +561,7 @@
 }
 .ow-row .ow-tags {
   min-height: 1.4rem;
-  margin-top: 0.65rem;
+  margin-top: 0.85rem;
 }
 .ow-row + .ow-row {
   border-top: 1px solid var(--ow-line);
@@ -621,6 +585,10 @@
 .ow-row-item > span {
   flex: 1;
   min-width: 0;
+}
+.ow-row-item > .ow-photo {
+  position: relative;
+  flex: none;
 }
 .ow-row-item b,
 .ow-row-item small {
@@ -651,9 +619,10 @@
   justify-content: center;
   gap: 0.6rem;
   width: 100%;
-  min-height: 3.75rem;
-  margin: 0.85rem 0;
-  border: 2px dashed #c87400;
+  /* Lower on a small phone, so the ways to pay stay in view. */
+  min-height: clamp(3rem, 8svh, 3.75rem);
+  margin: clamp(0.55rem, 1.7svh, 0.85rem) 0;
+  border: 2px dashed var(--ow-orange);
   border-radius: 24px;
   background: none;
   font-size: 1.1rem;
@@ -673,7 +642,7 @@
   align-items: center;
   gap: 0.75rem;
   width: 100%;
-  min-height: 3.25rem;
+  min-height: 2.9rem;
   padding: 0.3rem 0.75rem;
   text-align: left;
 }
@@ -701,32 +670,47 @@
   font-weight: 700;
   line-height: 1.25;
 }
-/* What a tap does: outlined, so it is not taken for a topping. */
-.ow-details u,
-.ow-tags u {
-  padding: 0.3rem 0.75rem;
-  border-radius: 1rem;
-  box-shadow: inset 0 0 0 1.5px #c9b7a5;
-  font-size: 0.9rem;
-  font-weight: 700;
-  text-decoration: none;
+/* The pencil: what a tap on the line does. The whole line can be tapped. */
+.ow-edit {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  margin-left: auto;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--ow-orange);
+  color: var(--ow-orange);
 }
-.ow-tags u {
-  padding: 0.15rem 0.5rem;
-  font-size: 0.8rem;
-  line-height: 1.35;
+.ow-edit svg {
+  width: 1.05rem;
+  height: 1.05rem;
+  stroke-width: 2.4;
 }
-.ow-details + .ow-pair {
-  margin-top: 0.6rem;
+/* On the corner of the picture, far from the plus and the bin. */
+.ow-photo .ow-edit {
+  position: absolute;
+  right: -0.25rem;
+  bottom: -0.4rem;
+  width: 1.8rem;
+  height: 1.8rem;
+  background: #fff;
 }
-.ow-details + .ow-pair b {
+.ow-photo .ow-edit svg {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+.ow-add + .ow-pair b {
   font-size: clamp(0.9rem, 4.6vw, 1.05rem);
 }
-.ow-details + .ow-pair small {
+.ow-add + .ow-pair small {
   font-size: 0.9rem;
 }
 .ow-dialog {
-  position: relative;
+  /* Stays in the middle of the screen, also when the page is scrolled. */
+  position: fixed;
+  inset: 0;
+  height: fit-content;
   width: min(24rem, calc(100vw - 2rem));
   margin: auto;
   padding: 1.5rem;
@@ -775,7 +759,7 @@
 }
 @media (max-width: 359px) {
   /* Room for the address and the time on one line each. */
-  .ow-details svg {
+  .ow-details button > svg {
     display: none;
   }
   .order-wizard .ow-row-item img {
@@ -811,7 +795,8 @@
     z-index: 10;
     margin-inline: -1rem;
     padding-inline: 1rem;
-    min-height: 4.5rem;
+    /* Room for the tick on the corner of the first answer. */
+    margin-bottom: clamp(0.5rem, 1.6svh, 1rem);
     background: var(--ow-page);
   }
   .is-ordering .ow-bar {
@@ -838,6 +823,40 @@
   }
   .ow-blocks {
     grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+}
+
+/* A phone held sideways: the questions get the room, so no header, and the number
+   sits beside the button. */
+@media (max-height: 480px) {
+  .order-page:has(.is-focused) > header {
+    display: none;
+  }
+  .order-wizard .ow-top {
+    min-height: 3.5rem;
+  }
+  .ow-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    padding-block: 0.5rem;
+  }
+  .ow-bar .ow-message {
+    flex: 1 1 100%;
+    margin: 0;
+  }
+  .ow-bar .ow-quantity {
+    padding: 0;
+  }
+  .ow-bar .ow-stepper button {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+  .order-wizard .ow-bar .ow-main-button {
+    flex: 1;
+    width: auto;
+    min-height: 3.25rem;
   }
 }
 

@@ -107,7 +107,7 @@ const OFFLINE_PAGE = `<!doctype html>
 <style>
 body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;text-align:center;font-family:system-ui,sans-serif;color:#0f172a;background:#fff}
 h1{font-size:20px;margin:0 0 8px}p{margin:0 0 20px;color:#475569;max-width:320px;line-height:1.5}
-button{padding:12px 24px;border:0;border-radius:12px;background:#b45309;color:#fff;font:inherit;font-weight:700}
+button{padding:12px 24px;border:0;border-radius:12px;background:#e17100;color:#fff;font:inherit;font-weight:700}
 </style>
 </head>
 <body>

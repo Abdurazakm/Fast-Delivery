@@ -63,8 +63,8 @@ for (const role of ['employ', 'employee']) {
     await expect(page.getByRole('button', { name: /^Review order/ })).toBeVisible();
     await page.goto('/track/FD-123456');
     await expect(page.getByText('Employees can add orders, but cannot edit or delete existing orders.')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Edit Order', exact: true })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Cancel Order', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Change order', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Cancel order', exact: true })).toHaveCount(0);
   });
 }
 

@@ -1,4 +1,14 @@
 @import "tailwindcss";
+
+/* One orange in the whole app: the one of "Delivery" in the header (amber-600).
+   The other strong oranges are the same colour. */
+@theme {
+  --color-amber-400: var(--color-amber-600);
+  --color-amber-500: var(--color-amber-600);
+  --color-orange-500: var(--color-amber-600);
+  --color-orange-600: var(--color-amber-600);
+}
+
 @keyframes slideDown {
   from {
     transform: translateY(-100%);

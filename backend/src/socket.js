@@ -237,8 +237,12 @@ function emitTargetedOrderNotification(order, notification) {
     emitter.emit("order:notification", payload);
   }
 
-  // Direct to admins for their dashboard alerts
-  io.to("admin").emit("admin:order-notification", payload);
+  // Direct to admins for their dashboard alerts. The words are for the
+  // customer, so say whose order it is.
+  io.to("admin").emit("admin:order-notification", {
+    ...payload,
+    title: `${order.trackingCode}: ${payload.title}`,
+  });
 }
 
 function emitAdminNotification(notification) {

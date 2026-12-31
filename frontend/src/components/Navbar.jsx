@@ -1,5 +1,5 @@
 import React from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import {
   Home,
   Utensils,
@@ -15,7 +15,6 @@ import Logo from "./Logo";
 
 export default function Navbar({ user, className = "" }) {
   const location = useLocation();
-  const navigate = useNavigate();
   const pathname = location.pathname;
 
   const role = (user?.role || "").toLowerCase();
@@ -23,30 +22,11 @@ export default function Navbar({ user, className = "" }) {
   const isStaff = role === "employ" || role === "employee" || role === "supleyer";
   const isAuthenticated = Boolean(user) || Boolean(localStorage.getItem("token"));
 
-  const lastTracking = localStorage.getItem("last_order_tracking");
-
-  const handleTrackClick = (e) => {
-    e.preventDefault();
-    if (lastTracking) {
-      navigate(`/track/${lastTracking}`);
-    } else {
-      navigate("/");
-      setTimeout(() => {
-        const trackSection = document.getElementById("track-section");
-        if (trackSection) {
-          trackSection.scrollIntoView({ behavior: "smooth", block: "center" });
-          const input = trackSection.querySelector("input");
-          if (input) input.focus();
-        }
-      }, 100);
-    }
-  };
-
   const navLinks = [
     { name: "Home", path: "/", icon: Home },
     { name: "Menu", path: "/menu", icon: Utensils },
     { name: "Order", path: "/order", icon: ShoppingBag, badge: "Hot" },
-    { name: "Track", path: "/track", icon: Bike, onClick: handleTrackClick },
+    { name: "Track", path: "/track", icon: Bike },
   ];
 
   return (
@@ -65,7 +45,7 @@ export default function Navbar({ user, className = "" }) {
             <span className="font-black text-sm sm:text-lg tracking-tight text-gray-950 group-hover:text-amber-600 transition leading-tight">
               Fetan <span className="text-amber-600">Delivery</span>
             </span>
-            <span className="text-[9px] sm:text-[10px] uppercase font-bold tracking-wider text-amber-700 leading-none">
+            <span className="text-[0.6875rem] uppercase font-bold tracking-wider text-amber-700 leading-none">
               AASTU Campus
             </span>
           </div>
@@ -82,23 +62,6 @@ export default function Navbar({ user, className = "" }) {
               item.path === "/"
                 ? pathname === "/"
                 : pathname.startsWith(item.path);
-
-            if (item.onClick) {
-              return (
-                <button
-                  key={item.name}
-                  onClick={item.onClick}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
-                    pathname.startsWith("/track")
-                      ? "bg-white text-gray-950 shadow-xs"
-                      : "text-gray-600 hover:text-gray-950 hover:bg-white/60"
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{item.name}</span>
-                </button>
-              );
-            }
 
             return (
               <Link
@@ -167,13 +130,13 @@ export default function Navbar({ user, className = "" }) {
             <div className="hidden sm:flex items-center gap-2">
               <Link
                 to="/login"
-                className="text-xs font-bold text-gray-700 hover:text-gray-950 px-3 py-1.5 rounded-xl hover:bg-gray-100 transition"
+                className="inline-flex items-center min-h-11 text-sm font-bold text-gray-700 hover:text-gray-950 px-3 rounded-xl hover:bg-gray-100 transition"
               >
                 Sign In
               </Link>
               <Link
                 to="/register"
-                className="text-xs font-extrabold text-white bg-amber-500 hover:bg-amber-600 px-3.5 py-1.5 rounded-xl shadow-xs transition"
+                className="inline-flex items-center min-h-11 text-sm font-extrabold text-white bg-amber-500 hover:bg-amber-700 px-4 rounded-xl shadow-xs transition"
               >
                 Sign Up
               </Link>

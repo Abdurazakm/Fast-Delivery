@@ -1,5 +1,5 @@
 .order-page {
-  --order-nav-height: calc(58px + env(safe-area-inset-bottom, 0px));
+  --order-nav-height: calc(3.625rem + env(safe-area-inset-bottom, 0px));
 }
 .order-guide-trigger {
   display: inline-flex;
@@ -130,9 +130,6 @@
   font-size: 0.875rem;
   line-height: 1.5;
 }
-.order-page .bg-amber-500 {
-  background-color: #92400e;
-}
 .order-page .text-amber-100 {
   color: #fff7ed;
 }
@@ -140,7 +137,7 @@
   scroll-margin-top: 6rem;
 }
 .order-item:focus {
-  outline: 2px solid #d97706;
+  outline: 2px solid var(--color-amber-600);
   outline-offset: 4px;
 }
 .order-disclosure {

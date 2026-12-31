@@ -32,6 +32,12 @@ const askAbout = (foodType, index, item = buildDefaultItem(foodType)) => ({
   item,
 });
 
+/** The next thing we still need, or the order itself. */
+function getBasketSteps(details) {
+  if (!details.location?.trim()) return [FOOD, BLOCK];
+  return isValidPhone(details.phone) ? [FOOD, BASKET] : [FOOD, PHONE];
+}
+
 /**
  * The customer's order page: tap a food, tap Add, tap Order. Block and phone
  * are asked only while they are missing.
@@ -48,6 +54,7 @@ export default function OrderWizard({
   usualItems,
   onUsual,
   firstFood, // the food whose photo was tapped on another page
+  opensBasket, // "Order again": the food is already chosen
   editCode,
   arrival, // when the food comes, such as "7:00 – 8:00 PM"
   addsBasket, // the food just picked is being added to the order in editCode
@@ -65,6 +72,7 @@ export default function OrderWizard({
   const [steps, showSteps] = useStepHistory(
     () => {
       if (editCode) return [FOOD, BASKET];
+      if (opensBasket && items.length > 0) return getBasketSteps(customer);
       return canOpenFirstFood ? [FOOD, askAbout(firstFood)] : [FOOD];
     },
     editCode
@@ -81,18 +89,14 @@ export default function OrderWizard({
   };
   const back = () => showSteps(steps.slice(0, -1));
 
-  // The next thing we still need, or the order itself.
   const openBasket = (details = customer) => {
     setMessage("");
-    if (!details.location?.trim()) {
-      showSteps([FOOD, BLOCK]);
-    } else if (!isValidPhone(details.phone)) {
-      // After picking a block, Back returns to the blocks.
-      const pickedBlock = step.screen === "block" || step.screen === "place";
-      showSteps(pickedBlock ? [FOOD, BLOCK, PHONE] : [FOOD, PHONE]);
-    } else {
-      showSteps([FOOD, BASKET]);
-    }
+    const next = getBasketSteps(details);
+    // After picking a block, Back returns to the blocks.
+    const pickedBlock = step.screen === "block" || step.screen === "place";
+    showSteps(
+      pickedBlock && next[1] === PHONE ? [FOOD, BLOCK, PHONE] : next,
+    );
   };
 
   const finishItem = (item) => {

@@ -47,13 +47,15 @@ import {
   FOOD_TYPE_LABELS,
   FOOD_TYPES,
   getItemUnitPrice,
+  toItem,
 } from "../utils/orderItems";
 import { toBlockAddress, toServerPhone } from "../utils/customerDetails";
 import { getDeliveryWindow } from "../utils/deliveryTime";
 import { getOrderCodes, rememberOrderCode } from "../utils/orderCodes";
+import { clearBasket, readBasket, saveBasket } from "../utils/basket";
+import { TOPPINGS, toggleTopping } from "../components/order/wizard/choices";
 
 const DONUT_PACKAGE_OPTIONS = [1, 2];
-const BASKET_KEY = "ertib_basket";
 
 const readSaved = (storage, key) => {
   try {
@@ -61,14 +63,6 @@ const readSaved = (storage, key) => {
   } catch {
     return null;
   }
-};
-
-/** The food a customer picked but has not ordered yet. */
-const readBasket = () => {
-  const basket = readSaved(sessionStorage, BASKET_KEY);
-  return Array.isArray(basket)
-    ? basket.filter((item) => FOOD_TYPES.includes(item?.foodType))
-    : [];
 };
 
 /** Block and phone from the account, or else from the last order here. */
@@ -577,7 +571,7 @@ function OrderSuccessModal({
             <button
               type="button"
               onClick={onTakeNextOrder}
-              className="w-full min-h-12 py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white text-xs sm:text-sm font-black transition flex items-center justify-center gap-2 cursor-pointer shadow-sm shadow-amber-200 active:scale-98"
+              className="w-full min-h-12 py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-700 active:bg-amber-800 text-white text-xs sm:text-sm font-black transition flex items-center justify-center gap-2 cursor-pointer shadow-sm shadow-amber-200 active:scale-98"
             >
               <span>➕ Add New Order</span>
             </button>
@@ -585,7 +579,7 @@ function OrderSuccessModal({
             <button
               type="button"
               onClick={onGoDashboard}
-              className="w-full min-h-12 py-3 px-4 rounded-xl bg-gray-900 hover:bg-black active:scale-98 text-white text-xs sm:text-sm font-black transition flex items-center justify-center gap-2 cursor-pointer shadow-xs"
+              className="w-full min-h-12 py-3 px-4 rounded-xl border-2 border-amber-600 bg-white hover:bg-amber-50 active:scale-98 text-amber-900 text-xs sm:text-sm font-black transition flex items-center justify-center gap-2 cursor-pointer shadow-xs"
             >
               <span>📊 Go to Dashboard</span>
             </button>
@@ -615,11 +609,17 @@ export default function Order({ user }) {
       user={user}
       editCode={editCode}
       addsBasket={params.get("add") === "basket"}
+      opensBasket={params.has("again")}
     />
   );
 }
 
-function OrderPage({ user: propUser, editCode: requestedEditCode, addsBasket }) {
+function OrderPage({
+  user: propUser,
+  editCode: requestedEditCode,
+  addsBasket,
+  opensBasket,
+}) {
   const [tracking, setTracking] = useState(null);
   const [orderSuccessModal, setOrderSuccessModal] = useState(null);
   const [user, setUser] = useState(null);
@@ -771,7 +771,7 @@ function OrderPage({ user: propUser, editCode: requestedEditCode, addsBasket }) 
   useEffect(() => {
     if (isUserAdmin || editMode) return;
     try {
-      sessionStorage.setItem(BASKET_KEY, JSON.stringify(items));
+      saveBasket(items);
     } catch (err) {
       console.warn("Could not save the basket:", err);
     }
@@ -873,28 +873,7 @@ function OrderPage({ user: propUser, editCode: requestedEditCode, addsBasket }) 
         }
 
         if (order.items && order.items.length > 0) {
-          const orderItems = order.items.map((item) => ({
-            foodType: item.foodType || "ertib",
-            ertibType: item.ertibType || "normal",
-            Felafil: item.Felafil !== false,
-            ketchup: item.ketchup !== false,
-            spices: item.spices !== false,
-            extraKetchup: !!item.extraKetchup,
-            doubleFelafil: !!item.doubleFelafil,
-            quantity: item.quantity || 1,
-            defaultEggs:
-              item.foodType === "fetira"
-                ? Number(item.defaultEggs) || FETIRA_DEFAULT_EGGS
-                : undefined,
-            extraEggs:
-              item.foodType === "fetira"
-                ? Number(item.extraEggs) || 0
-                : undefined,
-            donutPairsPerPackage:
-              item.foodType === "donut"
-                ? Number(item.donutPairsPerPackage) || 1
-                : undefined,
-          }));
+          const orderItems = order.items.map(toItem);
           const newItems = addsBasket && !isUserAdmin ? readBasket() : [];
           setItems(
             newItems.reduce((rows, item) => addToItems(rows, item), orderItems),
@@ -907,7 +886,11 @@ function OrderPage({ user: propUser, editCode: requestedEditCode, addsBasket }) 
         console.error("Failed to fetch order for edit:", err);
         if (isUserAdmin) setMessage("Could not load order for editing.");
         const { status, data } = err.response || {};
-        setEditRefusal(status < 500 ? data?.message : null);
+        setEditRefusal(
+          status < 500 && data?.message
+            ? { message: data.message, canSeeOrder: status === 409 }
+            : null,
+        );
         setEditLoad("failed");
       }
     };
@@ -999,7 +982,10 @@ function OrderPage({ user: propUser, editCode: requestedEditCode, addsBasket }) 
     setItems((prev) =>
       prev.map((item, i) => {
         if (i !== index) return item;
-        return { ...item, [fieldName]: !item[fieldName] };
+        return toggleTopping(
+          item,
+          TOPPINGS.find(({ field }) => field === fieldName),
+        );
       }),
     );
   };
@@ -1289,16 +1275,14 @@ function OrderPage({ user: propUser, editCode: requestedEditCode, addsBasket }) 
         });
         const updated = res.data.order || res.data;
         if (isUserAdmin) setMessage("Order updated successfully!");
-        else sessionStorage.removeItem(BASKET_KEY);
+        else clearBasket();
 
         const targetUrl =
           updated.paymentStatus === "partially_paid" ||
           updated.paymentStatus === "unpaid"
             ? `/track/${encodeURIComponent(updated.trackingCode || editCode)}#payment-card`
             : `/track/${encodeURIComponent(updated.trackingCode || editCode)}`;
-        navigate(targetUrl, {
-          replace: true,
-        });
+        navigate(targetUrl, { replace: true, state: { isChanged: true } });
       } else {
         const token = localStorage.getItem("token");
         const tokenRole = getStoredTokenRole();
@@ -1334,7 +1318,7 @@ function OrderPage({ user: propUser, editCode: requestedEditCode, addsBasket }) 
 
         // Only save to localStorage and join socket rooms for regular customer devices
         if (!isStaffUser) {
-          sessionStorage.removeItem(BASKET_KEY);
+          clearBasket();
           rememberOrderCode(finalTrackingCode);
           if (!user) {
             try {
@@ -1468,8 +1452,8 @@ function OrderPage({ user: propUser, editCode: requestedEditCode, addsBasket }) 
           // Regular customer: immediately transition to live tracking page!
           const targetUrl =
             paymentMethod === "online"
-              ? `/track/${encodeURIComponent(finalTrackingCode)}?justPlaced=1#payment-card`
-              : `/track/${encodeURIComponent(finalTrackingCode)}?justPlaced=1`;
+              ? `/track/${encodeURIComponent(finalTrackingCode)}#payment-card`
+              : `/track/${encodeURIComponent(finalTrackingCode)}`;
           navigate(targetUrl, {
             replace: true,
           });
@@ -1553,8 +1537,8 @@ function OrderPage({ user: propUser, editCode: requestedEditCode, addsBasket }) 
     if (!code) return;
     const targetUrl =
       paymentMethod === "online"
-        ? `/track/${encodeURIComponent(code)}?justPlaced=1#payment-card`
-        : `/track/${encodeURIComponent(code)}?justPlaced=1`;
+        ? `/track/${encodeURIComponent(code)}#payment-card`
+        : `/track/${encodeURIComponent(code)}`;
     navigate(targetUrl, {
       replace: true,
     });
@@ -1675,7 +1659,7 @@ function OrderPage({ user: propUser, editCode: requestedEditCode, addsBasket }) 
                   setDuplicateOrderHint(null);
                   navigate(`/order?edit=${encodeURIComponent(code)}`);
                 }}
-                className="flex-1 min-w-[150px] py-2.5 px-3.5 rounded-xl bg-gray-900 hover:bg-black active:scale-98 text-white font-bold text-xs sm:text-sm transition flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
+                className="flex-1 min-w-[150px] py-2.5 px-3.5 rounded-xl bg-amber-600 hover:bg-amber-700 active:scale-98 text-white font-bold text-xs sm:text-sm transition flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
               >
                 <Pencil className="w-3.5 h-3.5" />
                 <span>Edit Previous Order</span>
@@ -1735,15 +1719,19 @@ function OrderPage({ user: propUser, editCode: requestedEditCode, addsBasket }) 
                   : "Could not load the menu"}
               </h1>
               <p className="mt-2 text-gray-700">
-                {(editLoad === "failed" && editRefusal) ||
+                {(editLoad === "failed" && editRefusal?.message) ||
                   "Check your internet connection."}
               </p>
               {editLoad === "failed" && editRefusal ? (
                 <Link
-                  to="/order"
+                  to={
+                    editRefusal.canSeeOrder
+                      ? `/track/${encodeURIComponent(editCode)}`
+                      : "/order"
+                  }
                   className="mt-4 inline-block px-6 py-3 rounded-2xl bg-amber-500 text-white font-bold"
                 >
-                  Start a new order
+                  {editRefusal.canSeeOrder ? "See this order" : "Start a new order"}
                 </Link>
               ) : (
                 <button
@@ -1768,6 +1756,7 @@ function OrderPage({ user: propUser, editCode: requestedEditCode, addsBasket }) 
               usualItems={usualItems}
               onUsual={loadUsual}
               firstFood={firstFood}
+              opensBasket={opensBasket}
               arrival={getDeliveryWindow(cutoffTime)}
               editCode={editCode}
               addsBasket={editMode && addsBasket}
@@ -1932,7 +1921,7 @@ function OrderPage({ user: propUser, editCode: requestedEditCode, addsBasket }) 
               <button
                 type="button"
                 onClick={() => navigate("/admin")}
-                className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition cursor-pointer active:scale-95 shadow-xs"
+                className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs transition cursor-pointer active:scale-95 shadow-xs"
               >
                 Dashboard →
               </button>
@@ -2268,9 +2257,9 @@ function OrderPage({ user: propUser, editCode: requestedEditCode, addsBasket }) 
                     <button
                       type="button"
                       onClick={() => handleDoneCustomizing(index)}
-                      className="w-full mt-3 min-h-[46px] py-2.5 px-4 rounded-2xl bg-gray-900 hover:bg-black active:scale-98 text-white font-bold text-xs sm:text-sm transition flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+                      className="w-full mt-3 min-h-[46px] py-2.5 px-4 rounded-2xl bg-amber-600 hover:bg-amber-700 active:scale-98 text-white font-bold text-xs sm:text-sm transition flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
                     >
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                      <CheckCircle2 className="w-4 h-4" />
                       <span>Done</span>
                     </button>
                   </div>

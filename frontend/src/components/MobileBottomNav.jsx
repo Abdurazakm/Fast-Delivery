@@ -1,31 +1,12 @@
-import { useLocation, Link, useNavigate } from "react-router-dom";
+import { useLocation, Link } from "react-router-dom";
 import { Home, ShoppingBag, Bike, User, LogIn } from "lucide-react";
 
 export default function MobileBottomNav({ user }) {
   const location = useLocation();
-  const navigate = useNavigate();
   const pathname = location.pathname;
 
-  const lastTracking = localStorage.getItem("last_order_tracking");
-  const isTrackPage = pathname.startsWith("/track/");
+  const isTrackPage = pathname.startsWith("/track");
   const isAuthenticated = Boolean(user) || Boolean(localStorage.getItem("token"));
-
-  const handleTrackClick = (e) => {
-    e.preventDefault();
-    if (lastTracking) {
-      navigate(`/track/${lastTracking}`);
-    } else {
-      navigate("/");
-      setTimeout(() => {
-        const trackSection = document.getElementById("track-section");
-        if (trackSection) {
-          trackSection.scrollIntoView({ behavior: "smooth", block: "center" });
-          const input = trackSection.querySelector("input");
-          if (input) input.focus();
-        }
-      }, 100);
-    }
-  };
 
   const navItems = [
     {
@@ -47,7 +28,7 @@ export default function MobileBottomNav({ user }) {
       id: "track",
       label: "Track",
       icon: Bike,
-      onClick: handleTrackClick,
+      path: "/track",
       isActive: isTrackPage,
     },
     isAuthenticated
@@ -72,7 +53,7 @@ export default function MobileBottomNav({ user }) {
       aria-label="Mobile Navigation"
       className="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-lg border-t border-gray-200/90 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] px-2 py-1.5 sm:hidden transition-all duration-300"
       style={{
-        height: "calc(58px + env(safe-area-inset-bottom, 0px))",
+        height: "calc(3.625rem + env(safe-area-inset-bottom, 0px))",
         paddingBottom: "max(0.375rem, env(safe-area-inset-bottom))",
       }}
     >
@@ -92,41 +73,15 @@ export default function MobileBottomNav({ user }) {
                   className={`w-12 h-12 rounded-2xl flex items-center justify-center shadow-lg transition-colors ${
                     isCurrent
                       ? "bg-amber-600 text-white shadow-amber-300/80"
-                      : "bg-amber-500 text-white shadow-amber-200/80 hover:bg-amber-600"
+                      : "bg-amber-500 text-white shadow-amber-200/80 hover:bg-amber-700"
                   }`}
                 >
                   <Icon className="w-6 h-6 shrink-0" />
                 </div>
-                <span className="text-[10px] font-black text-amber-900 mt-0.5 tracking-tight">
+                <span className="text-xs leading-none font-black text-amber-900 mt-1 tracking-tight">
                   {item.label}
                 </span>
               </Link>
-            );
-          }
-
-          if (item.onClick) {
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={item.onClick}
-                className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-xl transition-all active:scale-95 cursor-pointer min-w-[50px] ${
-                  isCurrent ? "text-amber-600" : "text-gray-500 hover:text-gray-900"
-                }`}
-              >
-                <Icon
-                  className={`w-5 h-5 transition-transform ${
-                    isCurrent ? "scale-110 stroke-[2.5]" : "stroke-[1.75]"
-                  }`}
-                />
-                <span
-                  className={`text-[10px] mt-0.5 tracking-tight ${
-                    isCurrent ? "font-black text-amber-600" : "font-semibold text-gray-500"
-                  }`}
-                >
-                  {item.label}
-                </span>
-              </button>
             );
           }
 
@@ -144,7 +99,7 @@ export default function MobileBottomNav({ user }) {
                 }`}
               />
               <span
-                className={`text-[10px] mt-0.5 tracking-tight ${
+                className={`text-xs leading-none mt-1 tracking-tight ${
                   isCurrent ? "font-black text-amber-600" : "font-semibold text-gray-500"
                 }`}
               >

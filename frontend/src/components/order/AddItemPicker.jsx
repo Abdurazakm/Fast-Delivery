@@ -45,7 +45,7 @@ export default function AddItemPicker({
                 {quantity > 0 && <span className="text-xs text-gray-600">{quantity} in cart</span>}
               </div>
               <div className="flex gap-2">
-                <button type="button" aria-label={`Add ${label}`} onClick={() => add(foodType)} className="flex-1 rounded-xl bg-amber-800 text-white font-bold px-3 flex items-center justify-center gap-1 hover:bg-amber-900">
+                <button type="button" aria-label={`Add ${label}`} onClick={() => add(foodType)} className="flex-1 rounded-xl bg-amber-600 text-white font-bold px-3 flex items-center justify-center gap-1 hover:bg-amber-900">
                   <Plus className="w-4 h-4" /> Add
                 </button>
                 {customizable && (

@@ -17,7 +17,7 @@ export default function ConnectionProblem({ onRetry }) {
         <button
           type="button"
           onClick={onRetry}
-          className="min-h-11 px-5 rounded-xl bg-amber-800 hover:bg-amber-900 text-white text-sm font-semibold"
+          className="min-h-11 px-5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold"
         >
           Try again
         </button>

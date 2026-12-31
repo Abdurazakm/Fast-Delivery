@@ -53,6 +53,28 @@ export function buildDefaultItem(foodType = "ertib") {
   };
 }
 
+/** The food and its options from an order, without that order's prices. */
+export function toItem(item) {
+  const foodType = item.foodType || "ertib";
+  return {
+    foodType,
+    ertibType: item.ertibType || "normal",
+    Felafil: item.Felafil !== false,
+    ketchup: item.ketchup !== false,
+    spices: item.spices !== false,
+    extraKetchup: Boolean(item.extraKetchup),
+    doubleFelafil: Boolean(item.doubleFelafil),
+    quantity: Number(item.quantity) || 1,
+    ...(foodType === "fetira" && {
+      defaultEggs: Number(item.defaultEggs) || FETIRA_DEFAULT_EGGS,
+      extraEggs: Number(item.extraEggs) || 0,
+    }),
+    ...(foodType === "donut" && {
+      donutPairsPerPackage: Number(item.donutPairsPerPackage) || 1,
+    }),
+  };
+}
+
 export function areItemsSameSpec(a, b) {
   if (!a || !b) return false;
   if (a.foodType !== b.foodType) return false;

@@ -22,3 +22,10 @@ export function rememberOrderCode(code) {
   localStorage.setItem(CODES, JSON.stringify(codes));
   localStorage.setItem(LAST_CODE, code);
 }
+
+export const getLastOrderCode = () => localStorage.getItem(LAST_CODE);
+
+/** The server no longer opens this order, so don't open it by itself again. */
+export function forgetLastOrder(code) {
+  if (getLastOrderCode() === code) localStorage.removeItem(LAST_CODE);
+}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { X, ExternalLink } from "lucide-react";
 import API from "../api";
 import Toast from "./Toast";
@@ -284,14 +284,11 @@ export default function Menu({ user: propUser, availability: propAvailability, s
           <p>
             © {new Date().getFullYear()} Fetan Delivery Service — Exclusively for AASTU Students.
           </p>
-          <Link to="/photo-credits" className="hover:text-amber-700 underline">
-            Photo credits
-          </Link>
           <a
             href="https://abdurazak.dev/"
             target="_blank"
             rel="noopener noreferrer"
-            className="text-gray-600 hover:text-amber-700 font-medium transition flex items-center gap-1"
+            className="min-h-10 text-gray-600 hover:text-amber-700 font-medium transition flex items-center gap-1"
           >
             <span>Developed by Abdurazak</span>
             <ExternalLink className="w-3 h-3" />

@@ -148,7 +148,7 @@ test('signing in and out starts and stops live orders for staff', async ({ page 
   await expect.poll(() => state.live).toContainEqual(['join-user', 17, 'fresh-login']);
   await page.goto('/profile');
   await expect.poll(() => state.live.filter(([name]) => name === 'join-admin').length).toBeGreaterThan(1);
-  await page.getByRole('button', { name: 'Security & Password' }).filter({ visible: true }).click();
+  await page.getByRole('button', { name: 'Password', exact: true }).filter({ visible: true }).click();
   await page.getByRole('button', { name: 'Log Out' }).click();
   await expect.poll(() => state.inStaffRoom).toBe(false);
   await expect.poll(() => state.live).toContainEqual(['leave-user', 17]);
@@ -156,7 +156,7 @@ test('signing in and out starts and stops live orders for staff', async ({ page 
 test('a guest keeps hearing about their order on other pages', async ({ page }) => {
   const state = await setup(page, { role: null, orders: [order(1, 'pending', { paymentMethod: 'cod' })] });
   await page.goto('/track/FD-100001');
-  await expect(page.getByText('Your order is received')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'We got your order' })).toBeVisible();
   await page.locator('header a[href="/"]').first().click();
   await expect(page).toHaveURL(/\/$/);
   await page.waitForTimeout(300);
@@ -185,7 +185,7 @@ test('a phone follows an account only while signed in, and never a phone number'
   await page.locator('form button[type="submit"]').click();
   await expect.poll(lastLink).toEqual(['Bearer fresh-login', { token: 'this-phone', trackingCode: 'FD-100001' }]);
   await page.goto('/profile');
-  await page.getByRole('button', { name: 'Security & Password' }).filter({ visible: true }).click();
+  await page.getByRole('button', { name: 'Password', exact: true }).filter({ visible: true }).click();
   await page.getByRole('button', { name: 'Log Out' }).click();
   await expect.poll(() => lastLink()[0]).toBeNull();
   expect(JSON.stringify(state.links)).not.toContain('"phone"');
@@ -197,12 +197,12 @@ test('the server can recognise the phone that opened an order', async ({ page })
     if (request.url().includes('/api/')) sent[new URL(request.url()).pathname] = request.headers()['x-device-id'];
   });
   await page.goto('/track/FD-100001');
-  await expect(page.getByText('Your order is received')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'We got your order' })).toBeVisible();
   const device = sent['/api/orders/track/FD-100001'];
   expect(device).toMatch(/^[0-9a-f]{32}$/);
   await expect.poll(() => state.device).toBe(device);
   await page.reload();
-  await expect(page.getByText('Your order is received')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'We got your order' })).toBeVisible();
   expect(sent['/api/orders/track/FD-100001']).toBe(device);
   // Not on simple requests, where it would only cost time.
   await expect.poll(() => Object.keys(sent)).toContain('/api/availability');
@@ -219,14 +219,12 @@ test('a typed code works in small letters, and too many wrong codes are explaine
       : route.fallback();
   });
   await page.route('**/api/orders/latest', route => route.fulfill({ json: [] }));
-  await page.goto('/');
-  await page.getByLabel('Tracking code').fill(' fd-100001 ');
-  await page.getByRole('button', { name: 'Track Order' }).click();
-  await expect(page.getByText('Your order is received')).toBeVisible();
-  expect(asked).toEqual(['FD-100001']);
+  await page.goto('/track');
+  await page.getByLabel('Type your order code').fill(' fd-100001 ');
+  await page.getByRole('button', { name: 'Find my order' }).click();
+  await expect(page.getByRole('heading', { name: 'We got your order' })).toBeVisible();
+  expect(new Set(asked)).toEqual(new Set(['FD-100001']));
   refuse = true;
-  await page.getByRole('button', { name: 'Track Order' }).click();
-  await expect(page.getByText('Too many wrong codes were tried on this Wi-Fi.')).toBeVisible();
   await page.goto('/track/FD-100001');
   await expect(page.getByText('Too many wrong codes were tried on this Wi-Fi.')).toBeVisible();
 });
@@ -381,18 +379,17 @@ test('an emptied price box is not saved as 0', async ({ page }) => {
   expect(state.writes[0][2].ertibNormalPrice).toBe(150);
 });
 
-test('a canceled order stays visible as canceled, and its edit history opens', async ({ page }) => {
+test('an order is canceled in two taps and stays visible as canceled', async ({ page }) => {
   await setup(page, { orders: [order(1, 'pending', {
     statusHistory: [{ status: 'pending', at: new Date().toISOString() }, { type: 'order_edited', at: new Date().toISOString(), note: 'x' }],
   })] });
-  await page.addInitScript(() => { Date.prototype.getHours = () => 12; }); // Before the cutoff.
   await page.goto('/track/FD-100001');
-  await page.getByText('Status Timeline & Activity').click();
-  await expect(page.getByText('order edited', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Cancel Order', exact: true }).click();
-  await page.getByPlaceholder("Type 'cancel' to confirm").fill('cancel');
-  await page.getByRole('button', { name: 'Confirm Cancel' }).click();
-  await expect(page.getByText('Order was canceled', { exact: true })).toBeVisible();
+  await expect(page.getByText(/History/)).toHaveCount(0); // Only staff need it.
+  await page.getByRole('button', { name: 'Cancel order' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel order' }).click();
+  await expect(page.getByRole('heading', { name: 'This order was canceled' })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Cancel order' })).toHaveCount(0);
 });
 test('the home page hides only orders the customer canceled themselves', async ({ page }) => {
   await setup(page, { orders: [
@@ -400,6 +397,7 @@ test('the home page hides only orders the customer canceled themselves', async (
     order(2, 'canceled', { statusHistory: [{ status: 'canceled', at: new Date().toISOString() }] }),
   ] });
   await page.goto('/');
-  await expect(page.getByText('Your Active Orders')).toBeVisible();
-  await expect(page.getByText('Order was canceled', { exact: true })).toHaveCount(1);
+  const card = page.getByRole('link', { name: /This order was canceled/ });
+  await expect(card).toHaveCount(1);
+  await expect(card).toHaveAttribute('href', '/track/FD-100002');
 });

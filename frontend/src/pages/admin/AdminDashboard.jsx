@@ -881,7 +881,7 @@ Normal - 110 Birr, Special - 135 Birr
     <div className="min-h-screen bg-gray-50 p-6">
       <Link
         to="/"
-        className="fixed top-4 left-4 z-50 inline-flex items-center gap-2 p-2 bg-amber-500 hover:bg-amber-600 text-white font-medium rounded-full shadow-lg transition-all duration-200"
+        className="fixed top-4 left-4 z-50 inline-flex items-center gap-2 p-2 bg-amber-500 hover:bg-amber-700 text-white font-medium rounded-full shadow-lg transition-all duration-200"
       >
         <FiArrowLeft className="text-lg" />
       </Link>
@@ -941,7 +941,7 @@ Normal - 110 Birr, Special - 135 Birr
                 to="/order"
                 aria-label="Add order"
                 title="Add order"
-                className="bg-amber-500 text-white p-2 rounded-full hover:bg-amber-600"
+                className="bg-amber-500 text-white p-2 rounded-full hover:bg-amber-700"
               >
                 <FaPlus />
               </Link>
@@ -1863,7 +1863,7 @@ Normal - 110 Birr, Special - 135 Birr
                 <button
                   type="button"
                   onClick={confirmBulkStatus}
-                  className="bg-amber-800 text-white px-4 py-2 rounded-lg hover:bg-amber-900"
+                  className="bg-amber-600 text-white px-4 py-2 rounded-lg hover:bg-amber-700"
                 >
                   Yes, change
                 </button>
@@ -1924,7 +1924,7 @@ Normal - 110 Birr, Special - 135 Birr
       {isAdmin && (
         <button
           onClick={openSmsModal}
-          className="fixed bottom-6 right-6 bg-amber-500 hover:bg-amber-600 text-white p-4 rounded-full shadow-2xl z-50 flex items-center justify-center transition-transform hover:scale-110"
+          className="fixed bottom-6 right-6 bg-amber-500 hover:bg-amber-700 text-white p-4 rounded-full shadow-2xl z-50 flex items-center justify-center transition-transform hover:scale-110"
           title="Send Broadcast Push Notification"
         >
           <FaBullhorn className="text-xl" />

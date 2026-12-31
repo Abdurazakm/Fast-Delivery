@@ -8,7 +8,7 @@ import React from "react";
  */
 export default function PageLoader({
   message = "Loading Fetan Delivery...",
-  subtext = "Fast campus food delivery across AASTU",
+  subtext = "",
   fullScreen = true,
   size = 84, // size in pixels for the logo
 }) {

@@ -1,0 +1,573 @@
+/* The page after ordering. Colours and shared pieces are in wizard.css. */
+.order-wizard.track {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  padding: 0.75rem 1rem 6.5rem;
+}
+.track svg {
+  flex: none;
+}
+.track small {
+  display: block;
+  color: var(--ow-muted);
+  font-size: 0.95rem;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.order-wizard.track .ow-hint {
+  margin: 0;
+  text-align: left;
+}
+.track-danger {
+  color: #b3261e;
+}
+
+/* Where the food is */
+.track-status {
+  isolation: isolate;
+  padding: 1.1rem;
+  outline: 0;
+}
+.track-headline {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+}
+.track-headline > svg {
+  width: 3.5rem;
+  height: 3.5rem;
+  padding: 0.85rem;
+  border-radius: 50%;
+  background: var(--ow-orange);
+  color: #fff;
+}
+.track-status.is-delivered .track-headline > svg {
+  background: #e2f2d6;
+  color: #2f6a17;
+}
+.track-status.is-canceled .track-headline > svg {
+  background: var(--ow-line);
+  color: var(--ow-muted);
+}
+.track-status h1 {
+  font-size: clamp(1.35rem, 6.6vw, 1.75rem);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+.track-status p {
+  margin-top: 0.3rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+.track-status .ow-main-button {
+  margin-top: 1rem;
+}
+.track-steps {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin: 1.2rem -0.5rem 0;
+  color: var(--ow-muted);
+  font-size: clamp(0.72rem, 3.3vw, 0.875rem);
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+}
+.track-steps li {
+  position: relative;
+}
+/* The line from the step before. */
+.track-steps li + li::before {
+  content: "";
+  position: absolute;
+  top: 0.7rem;
+  right: 50%;
+  width: 100%;
+  height: 4px;
+  background: var(--ow-line);
+}
+.track-steps li.is-done::before,
+.track-steps li.is-now::before {
+  background: var(--ow-ink);
+}
+.track-steps i {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  margin: 0 auto 0.4rem;
+  border: 4px solid var(--ow-line);
+  border-radius: 50%;
+  background: #fff;
+}
+.track-steps .is-done i {
+  border-color: var(--ow-ink);
+  background: var(--ow-ink);
+  color: #fff;
+}
+.track-steps .is-now i {
+  border-color: var(--ow-orange);
+  background: var(--ow-orange);
+  box-shadow: 0 0 0 5px var(--ow-soft);
+}
+.track-steps .is-done,
+.track-steps .is-now {
+  color: var(--ow-ink);
+}
+.track-steps .is-now {
+  font-weight: 800;
+}
+.track-steps svg {
+  width: 0.9rem;
+  height: 0.9rem;
+  stroke-width: 4;
+}
+
+/* One line with an icon: cash, a checked receipt, notifications */
+.track-line {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  min-height: 4.25rem;
+  padding: 0.7rem 1rem;
+}
+.track-line > svg {
+  width: 2.6rem;
+  height: 2.6rem;
+  padding: 0.62rem;
+  border-radius: 50%;
+  background: var(--ow-soft);
+}
+.track-line p {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.3;
+}
+.track-line b {
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.track-line p button {
+  color: var(--ow-ink);
+  font-size: 0.95rem;
+  font-weight: 700;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.order-wizard .track-small-button {
+  flex: none;
+  min-width: 5rem;
+  padding: 0 1rem;
+  border-radius: 2rem;
+  background: var(--ow-orange);
+  color: #fff;
+  font-weight: 700;
+}
+
+/* Paying */
+.track-pay {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  padding: 1.1rem;
+}
+.track-pay h2 {
+  line-height: 1.2;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+.track-pay h2 i {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: var(--ow-ink);
+  color: #fff;
+  font-size: 1.05rem;
+  font-style: normal;
+}
+.track-accounts {
+  display: grid;
+  gap: 0.5rem;
+}
+.track-accounts li {
+  display: flex;
+  /* With large text the button goes below the number, so the number stays whole. */
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 0.55rem 0.55rem 1rem;
+  border-radius: 18px;
+  background: var(--ow-page);
+}
+.track-accounts span {
+  flex: 1 1 max-content;
+  max-width: 100%;
+}
+.track-accounts b {
+  font-size: clamp(1.1rem, 5.6vw, 1.35rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.track-accounts button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-width: 5.9rem;
+  min-height: 2.9rem;
+  border-radius: 2rem;
+  background: #fff;
+  box-shadow: 0 1px 4px #2b140833;
+  font-weight: 700;
+}
+.track-accounts svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+.track-name {
+  margin-bottom: 0.5rem;
+  line-height: 1.35;
+}
+.track-pay form {
+  scroll-margin-top: 5rem;
+}
+.track-pay form {
+  display: grid;
+  gap: 0.75rem;
+}
+.order-wizard .ow-add.track-photo {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  background: var(--ow-soft);
+  cursor: pointer;
+}
+.order-wizard .track-photo svg {
+  width: 2.6rem;
+  height: 2.6rem;
+  padding: 0.55rem;
+  background: var(--ow-orange);
+  color: #fff;
+  stroke-width: 2.25;
+}
+input:focus-visible + .track-photo {
+  outline: 3px solid var(--ow-ink);
+  outline-offset: 2px;
+}
+.track-receipt {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.track-receipt img {
+  width: 5.5rem;
+  height: 7rem;
+  border-radius: 14px;
+  background: var(--ow-page);
+  object-fit: contain;
+}
+.track-receipt button {
+  padding: 0 1.1rem;
+  border-radius: 2rem;
+  box-shadow: inset 0 0 0 1.5px #c9b7a5;
+  font-weight: 700;
+}
+.track-reading {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-weight: 700;
+}
+.track-reading svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  animation: track-turn 1s linear infinite;
+}
+@keyframes track-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+.track-field {
+  font-weight: 700;
+}
+.track-field .ow-input {
+  margin: 0.35rem 0 0;
+}
+.track-pay .ow-hint:empty {
+  display: none;
+}
+
+/* The food */
+.track-food {
+  padding: 0.35rem 1rem 1rem;
+}
+.track-food li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--ow-line);
+}
+.track-food img {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  object-fit: cover;
+}
+.track-food li div {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.25;
+}
+.track-food b {
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.track-food li > span {
+  color: var(--ow-muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.track-total {
+  display: flex;
+  justify-content: space-between;
+  padding-top: 0.8rem;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+.track-changes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+  margin-top: 0.9rem;
+}
+.order-wizard .track-changes > * {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 3.1rem;
+  border-radius: 18px;
+  box-shadow: inset 0 0 0 1.5px #c9b7a5;
+  font-weight: 700;
+  text-align: center;
+}
+.track-changes svg {
+  flex: none;
+  width: 1.05rem;
+  height: 1.05rem;
+  color: var(--ow-orange);
+}
+.track-why {
+  margin-top: 0.7rem;
+  color: var(--ow-muted);
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+/* Help and the code */
+.track-help {
+  padding: 0.25rem 0.25rem 0;
+}
+.track-help > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+}
+.track-help a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  min-height: 3.1rem;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: var(--ow-shadow);
+  font-weight: 700;
+}
+.track-help svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+.track-help p {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.4rem;
+  color: var(--ow-muted);
+}
+.track-help b {
+  color: var(--ow-ink);
+  white-space: nowrap;
+}
+.track-help button {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--ow-ink);
+  font-weight: 700;
+}
+.track-history {
+  padding: 0.25rem 1rem;
+}
+.track-history summary {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-weight: 700;
+}
+.track-history li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--ow-line);
+  font-size: 0.9rem;
+}
+.track-history time {
+  flex: none;
+  color: var(--ow-muted);
+}
+
+/* Finding an order with its code */
+.track-find {
+  max-width: 24rem;
+  margin-inline: auto;
+  padding-top: clamp(0.5rem, 5svh, 3rem);
+  text-align: center;
+}
+.track-find > svg {
+  width: 4.5rem;
+  height: 4.5rem;
+  margin-inline: auto;
+  padding: 1.15rem;
+  border-radius: 50%;
+  background: var(--ow-soft);
+}
+.track-find h1 {
+  margin: 0.8rem 0;
+  font-size: 1.75rem;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+.order-wizard.track .track-find .ow-hint {
+  margin-bottom: 0.9rem;
+  text-align: center;
+}
+.track-find label {
+  font-weight: 700;
+}
+.track-code {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 4.5rem;
+  margin: 0.5rem 0 0.9rem;
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: var(--ow-shadow);
+  font-size: 1.9rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.track-code:focus-within {
+  box-shadow: 0 0 0 3px var(--ow-orange);
+}
+.track-code input {
+  width: 7.2ch;
+  outline: 0;
+  caret-color: var(--ow-orange);
+}
+.track-code input::placeholder {
+  color: #b3a496;
+  font-weight: 600;
+}
+
+/* On the home page: the order that is on its way */
+.open-orders {
+  display: grid;
+  gap: 0.6rem;
+}
+.open-order {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.8rem 0.9rem;
+  border-radius: 24px;
+  background: var(--color-amber-600);
+  color: #fff;
+}
+.open-order svg {
+  flex: none;
+  width: 2.9rem;
+  height: 2.9rem;
+  padding: 0.7rem;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--color-amber-600);
+}
+.open-order span {
+  flex: 1;
+  min-width: 0;
+}
+.open-order b,
+.open-order small {
+  display: block;
+  line-height: 1.3;
+}
+.open-order b {
+  font-size: 1.1rem;
+  font-weight: 800;
+}
+.open-order small {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+.open-order svg:last-child {
+  width: 1.4rem;
+  height: 1.4rem;
+  padding: 0;
+  background: none;
+  color: inherit;
+}
+
+@media (max-width: 359px) {
+  /* Room for the whole account number on one line. */
+  .track-accounts li {
+    padding-left: 0.75rem;
+  }
+  .track-accounts b {
+    font-size: 1.05rem;
+  }
+  .track-accounts button {
+    min-width: 4.25rem;
+  }
+  .track-accounts svg {
+    display: none;
+  }
+}
+@media (min-width: 640px) {
+  .order-wizard.track {
+    padding-top: 1.5rem;
+    padding-bottom: 3rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .track-reading svg {
+    animation: none;
+  }
+}

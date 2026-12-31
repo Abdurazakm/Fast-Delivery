@@ -15,9 +15,13 @@ export async function linkDevice() {
   });
 }
 
-export async function initPushNotifications() {
+/** Without `ask`, only for people who already allowed notifications. */
+export async function initPushNotifications({ ask = false } = {}) {
   if (typeof window === "undefined" || !("serviceWorker" in navigator) || !("Notification" in window)) {
     return { enabled: false, reason: "unsupported" };
+  }
+  if (!ask && Notification.permission !== "granted") {
+    return { enabled: false, reason: "not-asked" };
   }
 
   try {
@@ -52,5 +56,5 @@ export async function getPushNotificationStatus() {
 }
 
 export async function enablePushNotificationsNow() {
-  return initPushNotifications();
+  return initPushNotifications({ ask: true });
 }

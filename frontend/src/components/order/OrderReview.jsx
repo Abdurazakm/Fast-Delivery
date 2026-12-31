@@ -264,7 +264,7 @@ export default function OrderReview({
                 type="button"
                 onClick={() => handleConfirmOrder({ autoSendSms: false })}
                 disabled={Boolean(submittingAction)}
-                className="w-full sm:flex-1 min-h-[50px] py-3.5 px-4 rounded-2xl bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white font-extrabold text-sm shadow-md shadow-amber-200/60 transition cursor-pointer flex items-center justify-center gap-1.5 active:scale-98 disabled:opacity-60"
+                className="w-full sm:flex-1 min-h-[50px] py-3.5 px-4 rounded-2xl bg-amber-500 hover:bg-amber-700 active:bg-amber-800 text-white font-extrabold text-sm shadow-md shadow-amber-200/60 transition cursor-pointer flex items-center justify-center gap-1.5 active:scale-98 disabled:opacity-60"
               >
                 {submittingAction === "only" ? (
                   <span>Placing Order...</span>
@@ -281,7 +281,7 @@ export default function OrderReview({
               type="button"
               onClick={() => handleConfirmOrder({ autoSendSms: false })}
               disabled={Boolean(submittingAction)}
-              className="w-full sm:flex-1 min-h-[50px] py-3.5 px-4 rounded-2xl bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white font-extrabold text-sm shadow-md shadow-amber-200/60 transition cursor-pointer flex items-center justify-center gap-1.5 active:scale-98 disabled:opacity-60"
+              className="w-full sm:flex-1 min-h-[50px] py-3.5 px-4 rounded-2xl bg-amber-500 hover:bg-amber-700 active:bg-amber-800 text-white font-extrabold text-sm shadow-md shadow-amber-200/60 transition cursor-pointer flex items-center justify-center gap-1.5 active:scale-98 disabled:opacity-60"
             >
               {submittingAction === "only" ? (
                 <span>Placing Order...</span>

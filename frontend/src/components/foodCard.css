@@ -97,7 +97,8 @@
   width: 2.5rem;
   height: 2.5rem;
   border-radius: 50%;
-  background: #ff9a0d;
+  background: var(--color-amber-600);
+  color: #fff;
 }
 .food-card-plus svg {
   width: 1.35rem;

@@ -133,7 +133,7 @@ export default function InstallPwaBanner() {
           </button>
           <button
             onClick={handleInstallClick}
-            className="bg-linear-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-semibold text-xs px-4 py-2 rounded-xl shadow transition flex items-center gap-1.5 cursor-pointer"
+            className="bg-linear-to-r from-amber-500 to-orange-500 hover:from-amber-700 hover:to-amber-700 text-white font-semibold text-xs px-4 py-2 rounded-xl shadow transition flex items-center gap-1.5 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
             {isIos ? (showIosGuide ? "Got it" : "How to Install") : "Install App"}

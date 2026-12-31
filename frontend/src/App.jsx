@@ -12,7 +12,6 @@ import Login from "./pages/Login";
 import Register from "./pages/Register";
 import Home from "./pages/Home";
 import Menu from "./pages/Menu";
-import PhotoCredits from "./pages/PhotoCredits";
 import Profile from "./pages/Profile";
 import Orders from "./pages/Orders";
 import AdminDashboard from "./pages/admin/AdminDashboard";
@@ -22,6 +21,7 @@ import AdminAvailability from "./pages/admin/AdminAvailability";
 import Toast from "./pages/Toast";
 import { getSocket } from "./socket";
 import { initPushNotifications, linkDevice } from "./pushNotifications";
+import { getClosedReason } from "./utils/serviceHours";
 import { onMessageListener } from "./firebase";
 import {
   saveNotificationToCollection,
@@ -56,48 +56,6 @@ function Modal({ title, message, onClose, closeLabel = "Back to Home" }) {
   );
 }
 
-/* ---------------- Dynamic Availability ---------------- */
-const dayMap = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
-
-const getEATNowParts = (referenceDate = new Date()) => {
-  const formatter = new Intl.DateTimeFormat("en-US", {
-    timeZone: "Africa/Addis_Ababa",
-    weekday: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-    hourCycle: "h23",
-  });
-
-  const parts = formatter.formatToParts(referenceDate);
-  const dayStr = parts.find((p) => p.type === "weekday")?.value;
-
-  return {
-    day: dayMap[dayStr],
-    hour: Number(parts.find((p) => p.type === "hour")?.value ?? 0),
-    minute: Number(parts.find((p) => p.type === "minute")?.value ?? 0),
-  };
-};
-
-const checkAvailability = (availability, serverOffsetMs, ignoreCutoff = false) => {
-  if (!availability) return true; // default: available
-
-  const now = new Date(Date.now() + serverOffsetMs);
-  const { day, hour, minute } = getEATNowParts(now);
-
-  const workingDay = availability.weeklyDays?.some((d) => dayMap[d] === day);
-
-  const [cutoffHour, cutoffMinute] = availability.cutoffTime
-    .split(":")
-    .map(Number);
-  const beforeClosing =
-    hour < cutoffHour || (hour === cutoffHour && minute <= cutoffMinute);
-
-  if (availability.isTemporarilyClosed) return false;
-
-  return workingDay && (ignoreCutoff || beforeClosing);
-};
-
 /* ---------------- Protected Route ---------------- */
 function ProtectedRoute({ children, user, loadingUser, availability, serverOffsetMs }) {
   const navigate = useNavigate();
@@ -107,7 +65,6 @@ function ProtectedRoute({ children, user, loadingUser, availability, serverOffse
     return (
       <PageLoader
         message="Checking order availability..."
-        subtext="Preparing your campus menu session"
       />
     );
   }
@@ -124,16 +81,15 @@ function ProtectedRoute({ children, user, loadingUser, availability, serverOffse
       />
     );
   }
-  const serviceAvailable = checkAvailability(availability, serverOffsetMs, isEmployee);
+  const closed = getClosedReason(
+    availability,
+    new Date(Date.now() + serverOffsetMs),
+  );
 
-  if (!serviceAvailable) {
-    const now = new Date(Date.now() + serverOffsetMs);
-    const { day } = getEATNowParts(now);
-    const workingDay = availability?.weeklyDays?.some(
-      (d) => dayMap[d] === day,
-    );
+  if (closed && !(isEmployee && closed === "time")) {
+    const workingDay = closed === "time";
 
-    if (availability?.isTemporarilyClosed) {
+    if (closed === "paused") {
       return (
         <Modal
           title="⚠️ Service Temporarily Closed"
@@ -318,7 +274,7 @@ function App() {
 
         const serverTime = new Date(serverTimeRes.data.serverTime);
         const localTime = new Date();
-        setServerOffsetMs(serverTime - localTime);
+        setServerOffsetMs(serverTime - localTime || 0);
       } catch (err) {
         console.error("Error fetching availability or server time:", err);
       }
@@ -421,6 +377,10 @@ function App() {
 
       // 2. If the user is currently viewing the website, show the in-app interactive toast
       if (typeof document !== "undefined" && !document.hidden) {
+        // The page of this order already shows the news.
+        if (window.location.pathname === `/track/${payload.trackingCode}`) {
+          return;
+        }
         const title = payload.title ? `${payload.title}: ` : "";
         let toastType = "info";
         if (payload.type === "payment" || payload.type === "payment-status") {
@@ -533,10 +493,13 @@ function App() {
 
   // Signing in or out changes whose news this phone gets.
   useEffect(() => {
-    initPushNotifications()
+    // Only staff are asked for permission here. Customers are asked on the page
+    // of their order, where they know what it is for.
+    const isStaff = STAFF_ROLES.includes(String(user?.role || "").toLowerCase());
+    initPushNotifications({ ask: isStaff })
       .then(({ enabled }) => enabled || linkDevice())
       .catch(() => {});
-  }, [user?.id]);
+  }, [user?.id, user?.role]);
 
   function SeoManager() {
     const location = useLocation();
@@ -585,7 +548,7 @@ function App() {
         },
       };
 
-      const isTrackingPage = location.pathname.startsWith("/track/");
+      const isTrackingPage = location.pathname.startsWith("/track");
       const seo = isTrackingPage
         ? {
             title: "Track Order | Fetan Delivery",
@@ -726,7 +689,6 @@ function App() {
             />
           }
         />
-        <Route path="/photo-credits" element={<PhotoCredits user={user} />} />
         <Route
           path="/order"
           element={
@@ -778,8 +740,19 @@ function App() {
             </AdminRoute>
           }
         />
-        <Route path="/track/:code" element={<TrackOrder />} />
-        <Route path="/orders/track/:code" element={<TrackOrder />} />
+        {["/track/:code?", "/orders/track/:code"].map((path) => (
+          <Route
+            key={path}
+            path={path}
+            element={
+              <TrackOrder
+                user={user}
+                availability={availability}
+                serverOffsetMs={serverOffsetMs}
+              />
+            }
+          />
+        ))}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <MobileBottomNav user={user} />
