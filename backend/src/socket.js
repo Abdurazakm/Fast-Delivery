@@ -3,9 +3,38 @@ const {
   sendPushNotificationToAll,
   sendNotificationToAdmins,
 } = require("./services/pushNotificationService");
-const { normalizePhone } = require("./utils/phone");
+const { getCurrentUser } = require("./utils/currentUser");
+
+const STAFF_ROLES = ["admin", "employ", "employee", "supleyer"];
 
 let io = null;
+
+/**
+ * Join a room that carries customers' details, but only with a login that
+ * belongs there. `getRoom` names the room for a user, or nothing to refuse.
+ *
+ * Asking again or leaving replaces `socket.data[key]`, which cancels a check
+ * that is still running. If the database can't be reached the check is tried
+ * again, so staff don't silently miss orders.
+ */
+async function joinWithLogin(socket, key, token, getRoom) {
+  const attempt = Symbol(key);
+  socket.data[key] = attempt;
+  const isCurrent = () => socket.connected && socket.data[key] === attempt;
+
+  for (let wait = 1000; isCurrent(); wait = Math.min(wait * 2, 30000)) {
+    try {
+      const user = await getCurrentUser(token);
+      const room = user && getRoom(user);
+      if (room && isCurrent()) socket.join(room);
+      return;
+    } catch (err) {
+      if (err.invalidToken) return;
+      console.error("❌ Live updates: could not check the login:", err.message);
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
+}
 
 function initSocket(httpServer) {
   io = new Server(httpServer, {
@@ -16,42 +45,38 @@ function initSocket(httpServer) {
   });
 
   io.on("connection", (socket) => {
-    socket.on("join-admin", () => {
-      socket.join("admin");
-    });
+    socket.on("join-admin", (token) =>
+      joinWithLogin(socket, "admin", token, ({ role }) =>
+        STAFF_ROLES.includes(String(role || "").toLowerCase()) ? "admin" : null,
+      ),
+    );
 
     socket.on("leave-admin", () => {
+      socket.data.admin = null;
       socket.leave("admin");
     });
 
+    // The tracking code is the key here: guests have no login. These messages
+    // can come from anyone, and an odd value must not stop the server.
     socket.on("join-order", (trackingCode) => {
-      if (!trackingCode) return;
+      if (!trackingCode || typeof trackingCode !== "string") return;
       socket.join(`order:${trackingCode}`);
     });
 
     socket.on("leave-order", (trackingCode) => {
-      if (!trackingCode) return;
+      if (!trackingCode || typeof trackingCode !== "string") return;
       socket.leave(`order:${trackingCode}`);
     });
 
-    socket.on("join-user", (userId) => {
-      if (userId) socket.join(`user:${userId}`);
-    });
+    socket.on("join-user", (userId, token) =>
+      joinWithLogin(socket, "user", token, ({ id }) =>
+        id === userId ? `user:${id}` : null,
+      ),
+    );
 
     socket.on("leave-user", (userId) => {
-      if (userId) socket.leave(`user:${userId}`);
-    });
-
-    socket.on("join-phone", (phone) => {
-      if (!phone) return;
-      const normalized = normalizePhone(phone);
-      if (normalized) socket.join(`phone:${normalized}`);
-    });
-
-    socket.on("leave-phone", (phone) => {
-      if (!phone) return;
-      const normalized = normalizePhone(phone);
-      if (normalized) socket.leave(`phone:${normalized}`);
+      socket.data.user = null;
+      if (Number.isInteger(userId)) socket.leave(`user:${userId}`);
     });
   });
 
@@ -172,17 +197,14 @@ function emitTargetedOrderNotification(order, notification) {
     ...notification,
   };
 
-  // Collect unique target customer rooms
+  // Collect unique target customer rooms. There is none for the phone number:
+  // signing up doesn't check it, so it doesn't prove whose order this is.
   const targetRooms = new Set();
   if (order.trackingCode) {
     targetRooms.add(`order:${order.trackingCode}`);
   }
   if (order.userId) {
     targetRooms.add(`user:${order.userId}`);
-  }
-  if (order.phone) {
-    const norm = normalizePhone(order.phone);
-    if (norm) targetRooms.add(`phone:${norm}`);
   }
 
   // Chaining rooms in a single emit guarantees each connected socket receives the event EXACTLY ONCE

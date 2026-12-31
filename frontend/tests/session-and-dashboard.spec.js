@@ -13,16 +13,27 @@ const prices = Object.fromEntries([
   'extraKetchup', 'doubleFelafil',
 ].flatMap(name => [[`${name}Price`, 145], [`${name}Cost`, 125]]));
 
-// `state` can be changed during a test: signIn is what /auth/me does.
+// `state` can be changed during a test: signIn is what /auth/me does. Without a
+// role the visitor is a guest. The live connection acts like the server: it
+// lets nobody into the staff room without a login.
 async function setup(page, { role = 'user', orders = [], signIn = 'ok' } = {}) {
-  const state = { orders, signIn, writes: [], inStaffRoom: false, push: () => {} };
+  const state = {
+    orders, signIn, role, writes: [], push: () => {}, disconnect: () => {},
+    inStaffRoom: false, live: [], orderRooms: new Set(),
+  };
   await page.routeWebSocket(/socket\.io/, ws => {
     ws.send('0{"sid":"a","upgrades":[],"pingInterval":25000,"pingTimeout":60000,"maxPayload":1000000}');
     state.push = (...event) => ws.send(`42${JSON.stringify(event)}`);
+    state.disconnect = () => { state.inStaffRoom = false; state.orderRooms.clear(); ws.close(); };
     ws.onMessage(message => {
       if (message === '40') ws.send('40{"sid":"b"}');
-      if (message === '42["join-admin"]') state.inStaffRoom = true;
-      if (message === '42["leave-admin"]') state.inStaffRoom = false;
+      if (!message.startsWith('42')) return;
+      const [name, ...values] = JSON.parse(message.slice(2));
+      state.live.push([name, ...values]);
+      if (name === 'join-admin' && values[0]) state.inStaffRoom = true;
+      if (name === 'leave-admin') state.inStaffRoom = false;
+      if (name === 'join-order') state.orderRooms.add(values[0]);
+      if (name === 'leave-order') state.orderRooms.delete(values[0]);
     });
   });
   await page.route('**/api/**', async route => {
@@ -33,8 +44,11 @@ async function setup(page, { role = 'user', orders = [], signIn = 'ok' } = {}) {
     if (path === '/auth/me') {
       if (state.signIn === 'offline') return route.abort();
       if (state.signIn !== 'ok') return route.fulfill({ status: state.signIn, json: {} });
-      json = { id: 17, role, name: 'Test Person', phone: '+251911234567' };
+      json = { id: 17, role: state.role, name: 'Test Person', phone: '+251911234567' };
     }
+    if (path === '/auth/login') json = {
+      token: 'fresh-login', user: { id: 17, role: state.role, name: 'Test Person', phone: '+251911234567' },
+    };
     if (path === '/availability') json = {
       weeklyDays: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], cutoffTime: '23:59', itemAvailability: {},
     };
@@ -52,7 +66,7 @@ async function setup(page, { role = 'user', orders = [], signIn = 'ok' } = {}) {
   await page.addInitScript(role => {
     localStorage.setItem('ertib_order_guide_v1', 'seen');
     localStorage.setItem('pwa_install_dismissed_until', '9999999999999');
-    if (!sessionStorage.getItem('signed-in-once')) {
+    if (role && !sessionStorage.getItem('signed-in-once')) {
       sessionStorage.setItem('signed-in-once', '1');
       localStorage.setItem('token', 'local-mocked-auth');
       localStorage.setItem('role', role);
@@ -103,13 +117,53 @@ for (const role of ['admin', 'employ', 'supleyer']) {
     await expect(page).toHaveURL(/\/$/);
     await page.waitForTimeout(300);
     expect(state.inStaffRoom).toBe(true);
+    // The server checks this login; asking without one is refused.
+    expect(state.live).toContainEqual(['join-admin', 'local-mocked-auth']);
+    state.disconnect();
+    await expect.poll(() => state.inStaffRoom, { timeout: 15000 }).toBe(true);
   });
 }
 test('customers are not placed in the staff room', async ({ page }) => {
   const state = await setup(page);
   await page.goto('/menu');
-  await page.waitForTimeout(1000);
+  await expect.poll(() => state.live).toContainEqual(['join-user', 17, 'local-mocked-auth']);
+  await page.waitForTimeout(500);
   expect(state.inStaffRoom).toBe(false);
+});
+test('signing in and out starts and stops live orders for staff', async ({ page }) => {
+  const state = await setup(page, { role: null });
+  state.role = 'employ';
+  await page.goto('/login');
+  await page.getByPlaceholder('09... or 07...').fill('0911234567');
+  await page.getByPlaceholder('Enter your password').fill('local-test-only');
+  await page.locator('form button[type="submit"]').click();
+  await expect.poll(() => state.inStaffRoom).toBe(true);
+  expect(state.live).toContainEqual(['join-admin', 'fresh-login']);
+  await expect.poll(() => state.live).toContainEqual(['join-user', 17, 'fresh-login']);
+  await page.goto('/profile');
+  await expect.poll(() => state.live.filter(([name]) => name === 'join-admin').length).toBeGreaterThan(1);
+  await page.getByRole('button', { name: 'Security & Password' }).filter({ visible: true }).click();
+  await page.getByRole('button', { name: 'Log Out' }).click();
+  await expect.poll(() => state.inStaffRoom).toBe(false);
+  await expect.poll(() => state.live).toContainEqual(['leave-user', 17]);
+});
+test('a guest keeps hearing about their order on other pages', async ({ page }) => {
+  const state = await setup(page, { role: null, orders: [order(1, 'pending', { paymentMethod: 'cod' })] });
+  await page.goto('/track/FD-100001');
+  await expect(page.getByText('Your order is received')).toBeVisible();
+  await page.locator('header a[href="/"]').first().click();
+  await expect(page).toHaveURL(/\/$/);
+  await page.waitForTimeout(300);
+  expect([...state.orderRooms]).toEqual(['FD-100001']);
+  state.push('order:notification', {
+    type: 'status', status: 'arrived', orderId: 1, trackingCode: 'FD-100001',
+    title: 'Rider Arrived!', message: 'Your rider has arrived at your block!',
+  });
+  await expect(page.getByText('Your rider has arrived at your block!').first()).toBeVisible();
+  state.disconnect();
+  await expect.poll(() => [...state.orderRooms], { timeout: 15000 }).toEqual(['FD-100001']);
+  // A phone number proves nothing, so the site no longer asks with it.
+  expect(state.live.filter(([name]) => name.endsWith('-phone'))).toEqual([]);
 });
 
 test('changing all orders asks first and leaves finished orders alone', async ({ page }) => {

@@ -3,6 +3,10 @@ const jwt = require("jsonwebtoken");
 const prisma = require("../config/prisma");
 const { normalizePhone } = require("../utils/phone");
 const {
+  authMiddleware,
+  adminMiddleware,
+} = require("../middlewares/authMiddleware");
+const {
   isPushEnabled,
   sendNotificationToTokens,
   sendPushNotificationToAll,
@@ -115,9 +119,9 @@ router.post("/unregister-token", async (req, res) => {
 });
 
 /**
- * Send a test push notification to a specific token or to all devices
+ * Send a test push notification to a specific token or to all devices (admin)
  */
-router.post("/test", async (req, res) => {
+router.post("/test", authMiddleware, adminMiddleware, async (req, res) => {
   try {
     const { token, title, body } = req.body || {};
 

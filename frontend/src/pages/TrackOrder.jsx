@@ -76,7 +76,10 @@ export default function TrackOrder() {
       socket.off("order:updated", handleOrderUpdated);
       socket.off("order:payment-updated", handleOrderUpdated);
       socket.off("order:deleted", handleOrderDeleted);
-      socket.emit("leave-order", code);
+      // Keep hearing about the latest order: its news shows on every page.
+      if (localStorage.getItem("last_order_tracking") !== code) {
+        socket.emit("leave-order", code);
+      }
     };
   }, [code]);
 

@@ -1533,19 +1533,10 @@ router.get("/latest", authMiddleware, async (req, res) => {
 // ✅ Fetch complete order history for authenticated user
 router.get("/my-history", authMiddleware, async (req, res) => {
   try {
-    const user = await prisma.user.findUnique({
-      where: { id: req.user.id },
-      select: { id: true, phone: true },
-    });
-
-    if (!user) {
-      return res.status(404).json({ message: "User not found" });
-    }
-
+    // Not by phone number: signing up doesn't check that the number is theirs,
+    // so that would show them a stranger's orders.
     const orders = await prisma.order.findMany({
-      where: {
-        OR: [{ userId: user.id }, { phone: user.phone }],
-      },
+      where: { userId: req.user.id },
       orderBy: { createdAt: "desc" },
       take: 50,
     });

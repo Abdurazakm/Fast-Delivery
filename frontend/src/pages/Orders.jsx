@@ -1355,7 +1355,6 @@ function OrderPage({ user: propUser, editCode: requestedEditCode, addsBasket }) 
           const socket = getSocket();
           if (socket) {
             socket.emit("join-order", finalTrackingCode);
-            socket.emit("join-phone", finalPhone);
           }
 
           const currentFcmToken = localStorage.getItem("fcm_token");

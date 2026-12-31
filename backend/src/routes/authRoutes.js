@@ -251,17 +251,16 @@ router.get("/stats", authMiddleware, async (req, res) => {
   try {
     const user = await prisma.user.findUnique({
       where: { id: req.user.id },
-      select: { id: true, phone: true, createdAt: true },
+      select: { id: true, createdAt: true },
     });
 
     if (!user) {
       return res.status(404).json({ message: "User not found." });
     }
 
+    // The same orders as /orders/my-history.
     const orders = await prisma.order.findMany({
-      where: {
-        OR: [{ userId: user.id }, { phone: user.phone }],
-      },
+      where: { userId: user.id },
       select: {
         id: true,
         total: true,

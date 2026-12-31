@@ -496,31 +496,26 @@ function App() {
     };
   }, [user?.role]);
 
-  // Join targeted user/phone/order socket rooms with automatic reconnect handling
+  // Join the staff, user and order socket rooms, again after every reconnect
   useEffect(() => {
     const socket = getSocket();
 
     const syncRooms = () => {
+      // The server checks the login before it lets anyone in.
+      const token = localStorage.getItem("token");
+
       // The dashboard's live orders come through this room, for all staff.
       if (STAFF_ROLES.includes(String(user?.role || "").toLowerCase())) {
-        socket.emit("join-admin");
+        socket.emit("join-admin", token);
       } else {
         socket.emit("leave-admin");
       }
 
       if (user?.id) {
-        socket.emit("join-user", user.id);
-      }
-      if (user?.phone) {
-        socket.emit("join-phone", user.phone);
+        socket.emit("join-user", user.id, token);
       }
 
-      // Guest phone and tracking code rooms
-      const guestPhone = localStorage.getItem("last_order_phone");
-      if (guestPhone) {
-        socket.emit("join-phone", guestPhone);
-      }
-
+      // Guests have no login; they follow their order by its tracking code.
       const lastTracking = localStorage.getItem("last_order_tracking");
       if (lastTracking) {
         socket.emit("join-order", lastTracking);
@@ -533,11 +528,8 @@ function App() {
     return () => {
       socket.off("connect", syncRooms);
       if (user?.id) socket.emit("leave-user", user.id);
-      if (user?.phone) socket.emit("leave-phone", user.phone);
-      const guestPhone = localStorage.getItem("last_order_phone");
-      if (guestPhone) socket.emit("leave-phone", guestPhone);
     };
-  }, [user?.id, user?.phone, user?.role]);
+  }, [user?.id, user?.role]);
 
   // Sync FCM token with user or phone whenever user changes
   useEffect(() => {
