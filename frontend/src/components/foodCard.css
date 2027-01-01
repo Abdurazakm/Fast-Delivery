@@ -9,12 +9,10 @@
   width: 100%;
   min-width: 0;
   padding: 0.375rem;
-  border-radius: 24px;
+  border-radius: var(--radius-card);
   background: #fff;
-  box-shadow:
-    0 1px 2px #2b14081a,
-    0 10px 24px -14px #2b140859;
-  color: #2b1408;
+  box-shadow: var(--shadow-card);
+  color: var(--color-ink);
   text-align: left;
   cursor: pointer;
   transition:
@@ -25,7 +23,7 @@
   transform: scale(0.97);
 }
 .food-card:focus-visible {
-  outline: 3px solid #2b1408;
+  outline: 3px solid var(--color-ink);
   outline-offset: 3px;
 }
 .food-card-photo {
@@ -52,7 +50,7 @@
   height: 1.9rem;
   padding: 0 0.5rem;
   border-radius: 1rem;
-  background: #2b1408;
+  background: var(--color-ink);
   box-shadow: 0 0 0 3px #fff;
   color: #fff;
   font-weight: 800;
@@ -78,7 +76,7 @@
 }
 .food-card-price {
   display: block;
-  color: #725b4a;
+  color: var(--color-muted);
   font-size: 0.95rem;
   font-weight: 600;
   letter-spacing: 0;
@@ -88,7 +86,7 @@
   height: 0.9rem;
   margin-top: 0.3rem;
   border-radius: 6px;
-  background: #f0e6da;
+  background: var(--color-line);
 }
 .food-card-plus {
   display: grid;
@@ -97,7 +95,7 @@
   width: 2.5rem;
   height: 2.5rem;
   border-radius: 50%;
-  background: var(--color-amber-600);
+  background: var(--color-main);
   color: #fff;
 }
 .food-card-plus svg {
@@ -113,7 +111,7 @@
   opacity: 0.55;
 }
 .food-card-price.is-sold-out {
-  color: #b91c1c;
+  color: var(--color-bad);
 }
 @media (hover: hover) {
   .food-card:hover:not(:disabled) {

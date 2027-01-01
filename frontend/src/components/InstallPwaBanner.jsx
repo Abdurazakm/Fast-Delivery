@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Download, X, Share2, PlusSquare } from "lucide-react";
+import { PlusSquare, Share2, X } from "lucide-react";
 import Logo from "./Logo";
 
 const DISMISS_KEY = "pwa_install_dismissed_until";
@@ -80,66 +80,37 @@ export default function InstallPwaBanner() {
   if (!showPrompt) return null;
 
   return (
-    <div className="pwa-install-banner fixed bottom-20 left-4 right-4 sm:bottom-4 sm:left-auto sm:right-6 sm:max-w-md z-40 animate-in fade-in slide-in-from-bottom-5 duration-300">
-      <div className="bg-white/95 backdrop-blur-md border border-amber-200/80 rounded-2xl p-4 shadow-xl text-gray-800">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <Logo variant="mark" size={44} className="shadow-md" />
-            <div>
-              <h4 className="font-bold text-sm text-gray-900 flex items-center gap-1.5">
-                Install Fetan App
-              </h4>
-              <p className="text-xs text-gray-500 leading-snug">
-                {isIos
-                  ? "Add to your iPhone Home Screen for instant ordering & alerts."
-                  : "Install for full-screen ordering and live delivery alerts."}
-              </p>
-            </div>
-          </div>
-
-          <button
-            onClick={handleDismiss}
-            className="text-gray-400 hover:text-gray-600 p-1 rounded-full transition"
-            aria-label="Dismiss banner"
-          >
-            <X className="w-4 h-4" />
+    <div className="pwa-install-banner ui-card fixed bottom-20 left-4 right-4 sm:bottom-4 sm:left-auto sm:right-6 sm:w-96 z-40 p-3">
+      <div className="flex items-center gap-3">
+        <Logo />
+        <b className="flex-1">Install the app</b>
+        {!showIosGuide && (
+          <button type="button" onClick={handleInstallClick} className="ui-button">
+            {isIos ? "Show how" : "Install"}
           </button>
-        </div>
-
-        {/* iOS Step-by-Step Guide */}
-        {showIosGuide && (
-          <div className="mt-3 pt-3 border-t border-amber-100 text-xs text-gray-600 space-y-1.5 bg-amber-50/80 p-2.5 rounded-xl">
-            <p className="font-semibold text-amber-800 flex items-center gap-1">
-              📱 How to install on iOS:
-            </p>
-            <p className="flex items-center gap-1.5">
-              1. Tap the <Share2 className="w-3.5 h-3.5 text-amber-600 inline" />{" "}
-              <b>Share</b> button in Safari toolbar.
-            </p>
-            <p className="flex items-center gap-1.5">
-              2. Scroll down and tap{" "}
-              <PlusSquare className="w-3.5 h-3.5 text-amber-600 inline" />{" "}
-              <b>Add to Home Screen</b>.
-            </p>
-          </div>
         )}
-
-        <div className="mt-3 flex items-center justify-end gap-2">
-          <button
-            onClick={handleDismiss}
-            className="text-xs text-gray-500 hover:text-gray-700 px-3 py-1.5 rounded-lg transition"
-          >
-            Not now
-          </button>
-          <button
-            onClick={handleInstallClick}
-            className="bg-linear-to-r from-amber-500 to-orange-500 hover:from-amber-700 hover:to-amber-700 text-white font-semibold text-xs px-4 py-2 rounded-xl shadow transition flex items-center gap-1.5 cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            {isIos ? (showIosGuide ? "Got it" : "How to Install") : "Install App"}
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={handleDismiss}
+          className="grid place-items-center w-11 h-11 rounded-full"
+          aria-label="Close"
+        >
+          <X className="w-5 h-5" aria-hidden="true" />
+        </button>
       </div>
+
+      {showIosGuide && (
+        <ol className="mt-3 pt-3 border-t border-line space-y-2">
+          <li>
+            1. Tap <Share2 className="w-4 h-4 inline" aria-hidden="true" />{" "}
+            <b>Share</b>
+          </li>
+          <li>
+            2. Tap <PlusSquare className="w-4 h-4 inline" aria-hidden="true" />{" "}
+            <b>Add to Home Screen</b>
+          </li>
+        </ol>
+      )}
     </div>
   );
 }

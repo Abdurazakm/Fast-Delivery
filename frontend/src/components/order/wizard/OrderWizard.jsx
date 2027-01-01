@@ -5,6 +5,7 @@ import {
 } from "./FoodScreens";
 import {
   BlockScreen,
+  NameScreen,
   PhoneScreen,
   PlaceScreen,
 } from "./DetailsScreens";
@@ -22,6 +23,7 @@ import "./wizard.css";
 const FOOD = { screen: "food" };
 const BLOCK = { screen: "block" };
 const PHONE = { screen: "phone" };
+const NAME = { screen: "name" };
 const BASKET = { screen: "basket" };
 
 /** The question about a food. `index` and `item` are the row being changed. */
@@ -39,8 +41,9 @@ function getBasketSteps(details) {
 }
 
 /**
- * The customer's order page: tap a food, tap Add, tap Order. Block and phone
- * are asked only while they are missing.
+ * The order page: tap a food, tap Add, tap Order. Block and phone are asked
+ * only while they are missing. Staff take a customer's order in the same steps,
+ * with a name if they want one.
  */
 export default function OrderWizard({
   items,
@@ -58,6 +61,7 @@ export default function OrderWizard({
   editCode,
   arrival, // when the food comes, such as "7:00 – 8:00 PM"
   addsBasket, // the food just picked is being added to the order in editCode
+  isStaff, // ordering for a customer
   isSending,
   onSend,
   message,
@@ -150,6 +154,7 @@ export default function OrderWizard({
 
   const shared = {
     pricing,
+    isStaff,
     frame: {
       onBack: steps.length > 1 ? back : undefined,
       message,
@@ -200,6 +205,13 @@ export default function OrderWizard({
         onSave={(phone) => saveDetails({ phone })}
       />
     ),
+    name: () => (
+      <NameScreen
+        {...shared}
+        name={customer.customerName}
+        onSave={(customerName) => saveDetails({ customerName })}
+      />
+    ),
     basket: () => (
       <BasketScreen
         {...shared}
@@ -217,6 +229,7 @@ export default function OrderWizard({
         onRemoveSoldOut={removeSoldOut}
         onPlace={() => open(BLOCK)}
         onPhone={() => open(PHONE)}
+        onName={() => open(NAME)}
         onPayment={setPaymentMethod}
         onSend={onSend}
       />

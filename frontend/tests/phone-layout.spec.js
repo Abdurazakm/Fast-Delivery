@@ -11,15 +11,21 @@ const order = {
   total: 230, customerName: "AASTU Student", phone: "0911234567", location: "Block 14",
   items: [item], createdAt: "2026-11-02T11:50:00Z", statusHistory: [],
 };
+// The widest things staff see: long names, a receipt to check, money owed.
+const staffOrders = [
+  { ...order, customerName: "Abdurahman Muhammednur", paymentStatus: "partially_paid", amountPaid: 100 },
+  { ...order, id: 2, trackingCode: "FD-123457", status: "no_show", paymentStatus: "rejected", paymentProofUrl: "/uploads/receipt.jpg" },
+  { ...order, id: 3, trackingCode: "FD-123458", status: "arrived", paymentMethod: "cod", paymentStatus: "pending_cash" },
+];
 const customer = { customerName: "AASTU Student", phone: "0911234567", location: "Block 14" };
 
-async function setup(page, { basket, isSignedIn = false } = {}) {
+async function setup(page, { basket, role } = {}) {
   await page.route("**/socket.io/**", (route) => route.abort());
   await page.route("**/api/**", (route) => {
     const path = new URL(route.request().url()).pathname;
-    if (path.endsWith("/auth/me") && !isSignedIn) return route.fulfill({ status: 401, json: {} });
+    if (path.endsWith("/auth/me") && !role) return route.fulfill({ status: 401, json: {} });
     let json = {};
-    if (path.endsWith("/auth/me")) json = { id: 17, role: "user", name: "AASTU Student", phone: "+251911234567", block: "Block 14" };
+    if (path.endsWith("/auth/me")) json = { id: 17, role, name: "AASTU Student", phone: "+251911234567", block: "Block 14" };
     if (path.endsWith("/availability"))
       json = { weeklyDays: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], cutoffTime: "18:00", itemAvailability: {} };
     if (path.endsWith("/server-time")) json = { serverTime: "2026-11-02T12:00:00Z" };
@@ -27,25 +33,29 @@ async function setup(page, { basket, isSignedIn = false } = {}) {
       json = { ertibNormalPrice: 170, ertibSpecialPrice: 200, wrapNormalPrice: 170, extraKetchupPrice: 20, doubleFelafilPrice: 30 };
     if (path.includes("/orders/track/")) json = order;
     if (path.endsWith("/my-history")) json = [order];
+    if (path.endsWith("/api/orders")) json = { data: staffOrders };
+    if (path.endsWith("/manual-orders")) json = [];
     return route.fulfill({ json });
   });
   await page.addInitScript((data) => {
     localStorage.setItem("pwa_install_dismissed_until", "9999999999999");
     localStorage.setItem("ertib_guest_delivery", JSON.stringify(data.customer));
     if (data.basket) sessionStorage.setItem("ertib_basket", JSON.stringify(data.basket));
-    if (data.isSignedIn) {
+    if (data.role) {
       localStorage.setItem("token", "test-login");
-      localStorage.setItem("role", "user");
+      localStorage.setItem("role", data.role);
     }
-  }, { customer, basket, isSignedIn });
+  }, { customer, basket, role });
 }
 
 const findProblems = (page) => page.evaluate(() => {
   const name = (el) => (el.innerText || el.ariaLabel || el.placeholder || el.className).trim().slice(0, 40);
   const isSeen = (el) => el.offsetWidth > 1 && el.offsetHeight > 1;
-  // A link inside a sentence is as high as its line.
-  const taps = [...document.querySelectorAll("button, a, input:not([type=file])")]
-    .filter((el) => isSeen(el) && !el.closest("p"));
+  // A link inside a sentence is as high as its line, and the words beside a
+  // small box can be tapped too.
+  const taps = [...document.querySelectorAll("button, a, select, textarea, input:not([type=file])")]
+    .filter((el) => isSeen(el) && !el.closest("p"))
+    .map((el) => (el.matches("[type=checkbox], [type=radio]") ? el.closest("label") || el : el));
   const texts = [...document.querySelectorAll("body *")].filter((el) =>
     isSeen(el) && [...el.childNodes].some((node) => node.nodeType === 3 && node.data.trim()));
   return [
@@ -53,14 +63,14 @@ const findProblems = (page) => page.evaluate(() => {
     ...taps.filter((el) => el.getBoundingClientRect().right > innerWidth + 1).map((el) => `off the screen: ${name(el)}`),
     ...taps.filter((el) => Math.min(el.offsetWidth, el.offsetHeight) < 38).map((el) => `hard to tap: ${name(el)}`),
     ...texts.filter((el) => parseFloat(getComputedStyle(el).fontSize) < 11).map((el) => `hard to read: ${name(el)}`),
-    ...[...document.querySelectorAll("input:not([type=file])")]
+    ...[...document.querySelectorAll("select, textarea, input:not([type=file])")]
       .filter((el) => isSeen(el) && parseFloat(getComputedStyle(el).fontSize) < 16)
       .map((el) => `an iPhone zooms in on: ${name(el)}`),
   ];
 });
 
 const PAGES = [
-  ["home", "/", /Delivered To Your Dorm/],
+  ["home", "/", /Leyla Fast Food or 3H/],
   ["order", "/order", /What would you like/],
   ["paying", "/track/FD-123456", /Now pay 230 Birr/],
   ["sign in", "/login", /Welcome back/],
@@ -81,15 +91,40 @@ for (const [name, path, text] of PAGES) {
 
 test("profile: all four sections are in view and easy to use on a small phone", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
-  await setup(page, { isSignedIn: true });
+  await setup(page, { role: "user" });
   await page.goto("/profile");
   await expect(page.getByText("FD-123456")).toBeVisible();
   for (const name of ["Orders", "Block", "Password", "Help"]) {
     await page.getByRole("button", { name, exact: true }).click();
     expect(await findProblems(page), name).toEqual([]);
   }
-  await page.getByRole("button", { name: "Edit Profile" }).click();
-  expect(await findProblems(page), "Edit Profile").toEqual([]);
+  await expect(page.getByRole("link", { name: "Telegram @ABDURAZACQ" })).toHaveAttribute("href", "https://t.me/ABDURAZACQ");
+  await page.getByRole("button", { name: "Edit profile" }).click();
+  expect(await findProblems(page), "Edit profile").toEqual([]);
+});
+
+test("staff pages fit a small phone", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await setup(page, { role: "admin" });
+  await page.goto("/admin");
+  await expect(page.getByRole("link", { name: "FD-123456" })).toBeVisible();
+  await expect.poll(() => findProblems(page)).toEqual([]);
+  for (const [button, dialog] of [["See receipt", "Check the receipt"], ["Delete order", "Delete this order?"], ["Message all", "Message all customers"]]) {
+    await page.getByRole("button", { name: button }).first().click();
+    await expect(page.getByRole("dialog", { name: dialog })).toBeVisible();
+    expect(await findProblems(page), dialog).toEqual([]);
+    await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+  }
+  // The phone's menu stays free.
+  await page.getByRole("link", { name: "Profile", exact: true }).click();
+  await expect(page).toHaveURL(/profile/);
+
+  await page.goto("/availability");
+  await expect(page.getByRole("button", { name: "Pause orders" })).toBeVisible();
+  for (const name of ["Hours", "Food", "Prices", "Staff"]) {
+    await page.getByRole("button", { name, exact: true }).click();
+    expect(await findProblems(page), name).toEqual([]);
+  }
 });
 
 test("the order check says where, then what, then how to pay, all in view", async ({ page }) => {
@@ -107,6 +142,14 @@ test("the order check says where, then what, then how to pay, all in view", asyn
       expect(box.y + box.height, String(parts[index])).toBeLessThanOrEqual(end + 1);
     }
   }).toPass({ timeout: 5000 });
+  // The parts are clearly apart, all by the same gap.
+  const gaps = await page.evaluate(() => {
+    const boxes = [...document.querySelectorAll(".ow-check > *")].map((el) => el.getBoundingClientRect());
+    return boxes.slice(1).map((box, index) => Math.round(box.top - boxes[index].bottom));
+  });
+  expect(gaps).toHaveLength(3);
+  expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThanOrEqual(1);
+  expect(Math.min(...gaps)).toBeGreaterThanOrEqual(16);
 });
 
 test("a phone held sideways leaves room for the questions", async ({ page }) => {

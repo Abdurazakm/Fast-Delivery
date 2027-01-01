@@ -63,7 +63,7 @@ for (const blocked of ["throws", "is null"]) {
     await mockApi(page);
     await page.goto("/");
     await expect(page.locator("#fetan-preloader")).toHaveCount(0);
-    await expect(page.getByText(/Delivered To Your Dorm/i).first()).toBeVisible();
+    await expect(page.getByText(/Leyla Fast Food or 3H/).first()).toBeVisible();
   });
 }
 
@@ -72,7 +72,7 @@ test("a failed code download is retried automatically", async ({ page }) => {
   let failures = 1;
   await page.route("**/src/main.jsx*", route => failures-- > 0 ? route.abort() : route.continue());
   await page.goto("/");
-  await expect(page.getByText(/Delivered To Your Dorm/i).first()).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText(/Leyla Fast Food or 3H/).first()).toBeVisible({ timeout: 15000 });
   expect(await page.evaluate(() => sessionStorage.getItem("fetan_boot_retry"))).toBeNull();
 });
 
@@ -86,7 +86,7 @@ test("a download that keeps failing retries once, then explains", async ({ page 
   expect(attempts).toBe(2);
   await page.unroute("**/src/main.jsx*");
   await page.getByRole("button", { name: "Reload" }).click();
-  await expect(page.getByText(/Delivered To Your Dorm/i).first()).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText(/Leyla Fast Food or 3H/).first()).toBeVisible({ timeout: 15000 });
 });
 
 test("a browser that cannot parse the app is told to update", async ({ page }) => {

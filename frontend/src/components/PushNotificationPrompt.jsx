@@ -26,23 +26,23 @@ export default function PushNotificationPrompt() {
 
   if (state === "hidden") return null;
   return (
-    <section className="ow-card track-line" aria-label="Notifications">
+    <section className="ui-card track-line" aria-label="Notifications">
       {state === "on" ? <Check aria-hidden="true" /> : <BellRing aria-hidden="true" />}
       <p aria-live="polite">
         <b>
           {state === "on"
-            ? "We'll tell you when your food is here"
-            : "Know when your food is here"}
+            ? "Order alerts are on"
+            : "Order alerts"}
         </b>
       </p>
       {state !== "on" && (
         <button
           type="button"
-          className="track-small-button"
+          className="ui-button"
           onClick={turnOn}
           disabled={state === "asking"}
         >
-          {state === "asking" ? "Wait…" : "Tell me"}
+          {state === "asking" ? "Wait…" : "Turn on"}
         </button>
       )}
     </section>

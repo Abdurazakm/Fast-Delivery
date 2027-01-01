@@ -90,11 +90,11 @@ export function describeOrder(order, cutoffTime, now) {
   if (status === "no_show") {
     return {
       title: "We can't reach you",
-      text: `Our rider came to ${place} but couldn't find you. Go there now, or call us.`,
+      text: `Go to ${place} now, or call us.`,
     };
   }
   if (status === "delivered") {
-    return { title: "Enjoy your food!", text: "Your order was delivered." };
+    return { title: "Enjoy your food!", text: "" };
   }
   if (status === "arrived") {
     return { title: "Your food is here!", text: `Meet the rider at ${place}.` };
@@ -104,7 +104,7 @@ export function describeOrder(order, cutoffTime, now) {
   const text = !arrival
     ? `We bring it to ${place}.`
     : arrival === "late"
-      ? `It should be at ${place} by now. If it isn't, call us.`
+      ? `Not at ${place} yet? Call us.`
       : `Arrives ${arrival} at\u00a0${place}.`;
 
   if (status === "in_progress") return { title: "We're cooking your food", text };

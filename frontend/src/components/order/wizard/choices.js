@@ -38,12 +38,8 @@ export function toggleTopping(item, topping) {
   return next;
 }
 
-export const isSpecial = (item) => item.ertibType === "special";
-
-export const getSizeName = (item) => (isSpecial(item) ? "Special" : "Normal");
-
-/** What a Special has that a Normal does not. */
-const SPECIAL_EXTRA = "1 egg";
+export const getSizeName = (item) =>
+  item.ertibType === "special" ? "Special" : "Normal";
 
 /**
  * What is in an item, as short tags, and "No spice" without spice. "Extra
@@ -53,7 +49,7 @@ export function getOptionTags(item) {
   if (!isSandwich(item.foodType)) {
     return [describeOptions(item)];
   }
-  const toppings = TOPPINGS.filter(
+  return TOPPINGS.filter(
     (topping) =>
       (hasTopping(item, topping) || !topping.priceKey) &&
       !TOPPINGS.some(
@@ -64,5 +60,4 @@ export function getOptionTags(item) {
       ? topping.label
       : `No ${topping.label.toLowerCase()}`,
   );
-  return isSpecial(item) ? [SPECIAL_EXTRA, ...toppings] : toppings;
 }

@@ -1,44 +1,46 @@
 @import "tailwindcss";
+@import "./ui.css";
 
-/* One orange in the whole app: the one of "Delivery" in the header (amber-600).
-   The other strong oranges are the same colour. */
-@theme {
-  --color-amber-400: var(--color-amber-600);
-  --color-amber-500: var(--color-amber-600);
-  --color-orange-500: var(--color-amber-600);
-  --color-orange-600: var(--color-amber-600);
+/* The colours of the whole app. Use these names (bg-page, text-muted, ...) and not
+   Tailwind's own greys, blues and so on, so every page stays the same. */
+@theme static {
+  --color-page: #faf5ee; /* behind the cards */
+  --color-ink: #2b1408; /* words */
+  --color-muted: #725b4a; /* less important words */
+  --color-main: #e17100; /* "Delivery" in the header, and every button */
+  --color-soft: #ffefd6; /* second buttons, icons */
+  --color-line: #f0e6da; /* lines between parts */
+  --color-edge: #a88c74; /* around a field */
+
+  /* Only for news: done, a problem, being looked at, waiting. */
+  --color-good: #2f6a17;
+  --color-good-soft: #e2f2d6;
+  --color-bad: #b3261e;
+  --color-bad-soft: #fde8e4;
+  --color-info: #1f4e79;
+  --color-info-soft: #e1ecf7;
+  --color-wait: #8a4300;
+
+  --shadow-card: 0 1px 2px #2b14081a, 0 10px 24px -14px #2b140859;
+  --radius-card: 24px;
+  --radius-small: 16px; /* buttons, fields and boxes in a card */
 }
 
-@keyframes slideDown {
-  from {
-    transform: translateY(-100%);
-    opacity: 0;
+@layer base {
+  body {
+    background: var(--color-page);
+    color: var(--color-ink);
   }
-  to {
-    transform: translateY(0);
-    opacity: 1;
+  button:not(:disabled),
+  select:not(:disabled),
+  label:has(input:not(:disabled)) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--color-soft);
   }
 }
-
-.animate-slideDown {
-  animation: slideDown 0.5s ease-out forwards;
-}
-@keyframes bounce-slow {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-4px); }
-}
-
-.animate-bounce-slow {
-  animation: bounce-slow 2s infinite;
-}
-
-/* Hide scrollbar for Chrome, Safari and Opera */
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
-}
-/* Hide scrollbar for IE, Edge and Firefox */
-.no-scrollbar {
-  -ms-overflow-style: none;  /* IE and Edge */
-  scrollbar-width: none;  /* Firefox */
-}
-

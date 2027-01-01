@@ -32,7 +32,7 @@ function Page({ user, children }) {
 }
 
 function Loading() {
-  return <PageLoader message="Opening your order…" subtext="" />;
+  return <PageLoader message="Opening your order…" />;
 }
 
 /** `/track` without a code: opens the order of this phone or account. */

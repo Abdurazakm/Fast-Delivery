@@ -31,21 +31,29 @@ async function setup(page, role, availabilityOverrides = {}) {
   }, role);
 }
 
+const firstStep = page => page.getByRole('heading', { level: 1, name: 'Which food?' });
+/** Picks an Ertib and gives the customer's block and phone. */
+async function takeErtib(page) {
+  await page.getByRole('button', { name: 'Ertib, 145 Birr', exact: true }).click();
+  await page.getByRole('button', { name: 'Add · 145 Birr', exact: true }).click();
+  await page.getByRole('button', { name: 'Block 1', exact: true }).click();
+  await expect(page.getByLabel('Phone number')).toBeFocused();
+  await page.keyboard.type('0911234567');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Check the order');
+}
+
 for (const role of ['employ', 'employee']) {
   test(`${role} adds an order from the dashboard after cutoff`, async ({ page }) => {
     await setup(page, role);
     await page.goto('/admin');
     await page.getByRole('link', { name: 'Add order', exact: true }).click();
-    await expect(page.getByRole('button', { name: /^Review order/ })).toBeVisible();
-    await page.getByLabel('Customer Phone Number').fill('0911234567');
-    await page.getByLabel('Customer Dorm Block').fill('Block 1');
-    await page.getByRole('button', { name: /^Review order/ }).click();
+    await takeErtib(page);
     let payload;
     await page.route('**/api/orders/manual', async route => {
       payload = route.request().postDataJSON();
       await route.fulfill({ status: 201, json: { order } });
     });
-    await page.getByRole('button', { name: 'Confirm Order Only', exact: true }).click();
+    await page.getByRole('button', { name: 'Order · 145 Birr cash', exact: true }).click();
     await expect.poll(() => payload).toBeTruthy();
     expect(payload).toMatchObject({ phone: '0911234567', location: 'Block 1', items: [{ foodType: 'ertib' }] });
   });
@@ -56,11 +64,11 @@ for (const role of ['employ', 'employee']) {
     await page.route('**/api/orders/track/*/edit', route => { editLoads++; return route.fulfill({ json: order }); });
     await page.goto('/order?edit=FD-123456');
     await expect(page.getByText('Employees can add orders, but cannot edit or delete existing orders.')).toBeVisible();
-    await expect(page.getByRole('button', { name: /^Review order/ })).toHaveCount(0);
+    await expect(firstStep(page)).toHaveCount(0);
     expect(editLoads).toBe(0);
     await page.getByRole('button', { name: 'Add a new order' }).click();
     await expect(page).toHaveURL(/\/order$/);
-    await expect(page.getByRole('button', { name: /^Review order/ })).toBeVisible();
+    await expect(firstStep(page)).toBeVisible();
     await page.goto('/track/FD-123456');
     await expect(page.getByText('Employees can add orders, but cannot edit or delete existing orders.')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Change order', exact: true })).toHaveCount(0);
@@ -71,30 +79,28 @@ for (const role of ['employ', 'employee']) {
 test('customers remain blocked after cutoff', async ({ page }) => {
   await setup(page, null);
   await page.goto('/order');
-  await expect(page.getByRole('heading', { name: /Ordering Time is Over/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: /^Review order/ })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: "Closed for today" })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'What would you like?' })).toHaveCount(0);
 });
 
 test('employee duplicate recovery offers viewing or adding, without editing', async ({ page }) => {
   await setup(page, 'employ');
   await page.goto('/order');
-  await page.getByLabel('Customer Phone Number').fill('0911234567');
-  await page.getByLabel('Customer Dorm Block').fill('Block 1');
-  await page.getByRole('button', { name: /^Review order/ }).click();
+  await takeErtib(page);
   await page.route('**/api/orders/manual', route => route.fulfill({
     status: 409, json: { code: 'EXISTING_PHONE_ORDER', existingOrder: order },
   }));
-  await page.getByRole('button', { name: 'Confirm Order Only', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'View Order', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Create Another Order', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Edit Previous Order', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Order · 145 Birr cash', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'See that order', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Make a second order', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add this food to it', exact: true })).toHaveCount(0);
 });
 
 for (const closure of [{ isTemporarilyClosed: true }, { weeklyDays: [] }]) {
   test(`employee cutoff exception preserves closure: ${JSON.stringify(closure)}`, async ({ page }) => {
     await setup(page, 'employ', closure);
     await page.goto('/order');
-    await expect(page.getByRole('heading', { name: /Service (Temporarily Closed|Unavailable)/ })).toBeVisible();
-    await expect(page.getByRole('button', { name: /^Review order/ })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: /^Closed (for now|today)$/ })).toBeVisible();
+    await expect(firstStep(page)).toHaveCount(0);
   });
 }

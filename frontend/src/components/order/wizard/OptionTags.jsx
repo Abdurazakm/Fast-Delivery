@@ -1,7 +1,7 @@
 import { getOptionTags } from "./choices";
 
-/** What is in an item, as tags, and `children` after. */
-export default function OptionTags({ item, children }) {
+/** What is in an item, as tags. */
+export default function OptionTags({ item }) {
   return (
     <span className="ow-tags">
       {getOptionTags(item).map((label) => (
@@ -9,7 +9,6 @@ export default function OptionTags({ item, children }) {
           {label}
         </span>
       ))}
-      {children}
     </span>
   );
 }

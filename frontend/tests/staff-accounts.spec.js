@@ -33,19 +33,19 @@ test('admin creates a staff account and can correct a refused one', async ({ pag
   });
 
   await page.goto('/availability');
-  await page.getByRole('button', { name: 'Staff Accounts' }).click();
+  await page.getByRole('button', { name: 'Staff', exact: true }).click();
   await expect(page.getByRole('radio', { name: /^Employee/ })).toBeChecked();
   await page.getByRole('radio', { name: /^Supplier/ }).check();
   await page.getByLabel('Full name').fill('Abebe');
   await page.getByLabel('Phone number').fill('0911111111');
   await page.getByLabel('Password').fill('local-test-only');
-  await page.getByRole('button', { name: 'Create Account' }).click();
+  await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByRole('alert')).toHaveText('This phone number already has an account.');
   await expect(page.getByLabel('Full name')).toHaveValue('Abebe');
 
   await page.getByLabel('Phone number').fill('0922222222');
   await expect(page.getByRole('alert')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Create Account' }).click();
+  await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByText('Supplier account created for Abebe.')).toBeVisible();
   await expect(page.getByLabel('Password')).toHaveValue('');
   expect(requests.at(-1)).toEqual({
@@ -57,5 +57,5 @@ test('employees cannot open the staff accounts page', async ({ page }) => {
   await setup(page, 'employ');
   await page.goto('/availability');
   await expect(page.getByText('Only administrators can access this page.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Staff Accounts' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Staff', exact: true })).toHaveCount(0);
 });

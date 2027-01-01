@@ -52,7 +52,7 @@ An order that staff enter joins the account with the same number only after that
 - `storageFallback.js` keeps storage in memory when the browser blocks it. The app works, but sign-in is forgotten when it closes.
 - The service worker only handles page loads, and shows an offline page that reopens by itself when the connection returns.
 
-These are covered by `frontend/tests/pwa-resilience.spec.js`. Apps installed from the old `fetandelivery.netlify.app` address should be removed and installed again from `fetan.delivery`: phones treat the two addresses as different apps, so sign-in and notifications do not carry over.
+These are covered by `frontend/tests/pwa-resilience.spec.js`. Apps installed from the old website address should be removed and installed again from `fetan.delivery`: phones treat the two addresses as different apps, so sign-in and notifications do not carry over.
 
 **Receipt OCR performance**
 

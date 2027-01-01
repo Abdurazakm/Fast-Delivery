@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef } from "react";
 import { X } from "lucide-react";
 
-export default function WizardDialog({ title, onClose, children }) {
+/** A question or a short form above the page. Escape and the cross close it. */
+export default function Dialog({ title, isWide, onClose, children }) {
   const dialog = useRef(null);
   const titleId = useId();
 
@@ -12,13 +13,13 @@ export default function WizardDialog({ title, onClose, children }) {
   return (
     <dialog
       ref={dialog}
-      className="ow-dialog"
+      className={`ui-dialog ${isWide ? "is-wide" : ""}`}
       aria-labelledby={titleId}
       onClose={onClose}
     >
       <button
         type="button"
-        className="ow-dialog-close"
+        className="ui-dialog-close"
         onClick={onClose}
         aria-label="Close"
       >

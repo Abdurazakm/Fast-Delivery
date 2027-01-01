@@ -1,23 +1,23 @@
-import { MapPin, Pencil, Phone, Plus } from "lucide-react";
+import { MapPin, Pencil, Phone, Plus, User } from "lucide-react";
 import OptionTags from "./OptionTags";
 import Pair from "./Pair";
 import Stepper from "./Stepper";
 import WizardScreen from "./WizardScreen";
-import { isSpecial } from "./choices";
 import {
+  DEFAULT_CUSTOMER_NAME,
   describeOptions,
   FOOD_TYPE_LABELS,
+  getItemName,
   getItemsTotal,
   getLineTotal,
   isPlainFood,
-  isSandwich,
 } from "../../../utils/orderItems";
 import { itemPhoto } from "../../../utils/foodPhotos";
 import { formatPhone } from "../../../utils/customerDetails";
 
 const PAYMENTS = [
-  { method: "cod", label: "Cash", detail: "When food arrives" },
-  { method: "online", label: "Telebirr or bank", detail: "After you order" },
+  { method: "cod", label: "Cash" },
+  { method: "online", label: "Transfer" },
 ];
 
 /** The pencil that says "tap to change this". Screen readers hear the word. */
@@ -51,8 +51,7 @@ function BasketRow({ item, pricing, soldOut, onChange, onQuantity }) {
         </span>
         <span>
           <b>
-            {isSandwich(item.foodType) && isSpecial(item) && "Special "}
-            {name}
+            {getItemName(item)}
           </b>
           <small>{getLineTotal(item, pricing)} Birr</small>
           {soldOut && <em>Sold out</em>}
@@ -72,15 +71,12 @@ function BasketRow({ item, pricing, soldOut, onChange, onQuantity }) {
   );
 }
 
-function Detail({ icon, note, children, onClick }) {
+function Detail({ icon, children, onClick }) {
   const Icon = icon;
   return (
     <button type="button" onClick={onClick}>
       <Icon aria-hidden="true" />
-      <b>
-        {children}
-        {note && <small> {note}</small>}
-      </b>
+      <b>{children}</b>
       <EditIcon />
     </button>
   );
@@ -102,27 +98,31 @@ export default function BasketScreen({
   onRemoveSoldOut,
   onPlace,
   onPhone,
+  onName,
   onPayment,
   onSend,
+  isStaff,
   frame,
 }) {
-  const hasSoldOut = items.some((item) => !isAvailable(item.foodType));
+  // Staff can change an order whose food sold out after it was ordered.
+  const hasSoldOut =
+    !(isStaff && isEditing) && items.some((item) => !isAvailable(item.foodType));
   const total = `${getItemsTotal(items, pricing)} Birr`;
 
   return (
     <WizardScreen
       {...frame}
       // Not "Your order", which sounds as if it has already been sent.
-      title={isEditing ? "Change your order" : "Check your order"}
+      title={`${isEditing ? "Change" : "Check"} ${isStaff ? "the" : "your"} order`}
       bar={
         hasSoldOut ? (
-          <button type="button" className="ow-main-button" onClick={onRemoveSoldOut}>
+          <button type="button" className="ui-main-button" onClick={onRemoveSoldOut}>
             Remove sold-out food
           </button>
         ) : (
           <button
             type="button"
-            className="ow-main-button"
+            className="ui-main-button"
             onClick={onSend}
             disabled={isSending}
           >
@@ -136,46 +136,52 @@ export default function BasketScreen({
         )
       }
     >
-      {addsBasket && (
-        <p className="ow-note">Your new food is in. Save to finish.</p>
-      )}
-      {/* Where it goes and who gets it, first, so a wrong block or number is seen
-          however much food there is. */}
-      <div className="ow-card ow-details">
-        <Detail icon={MapPin} note="Delivery included" onClick={onPlace}>
-          {customer.location}
-          {arrival && <em> Arrives {arrival}</em>}
-        </Detail>
-        <Detail icon={Phone} onClick={onPhone}>
-          {formatPhone(customer.phone)}
-        </Detail>
+      <div className="ow-check">
+        {addsBasket && (
+          <p className="ow-note">Food added. Save to finish.</p>
+        )}
+        {/* Where it goes and who gets it, first, so a wrong block or number is seen
+            however much food there is. */}
+        <div className="ui-card ow-details">
+          <Detail icon={MapPin} onClick={onPlace}>
+            {customer.location}
+            {arrival && <em> Arrives {arrival}</em>}
+          </Detail>
+          <Detail icon={Phone} onClick={onPhone}>
+            {formatPhone(customer.phone)}
+          </Detail>
+          {isStaff && (
+            <Detail icon={User} onClick={onName}>
+              {customer.customerName || DEFAULT_CUSTOMER_NAME}
+            </Detail>
+          )}
+        </div>
+        <ul className="ui-card">
+          {items.map((item, index) => (
+            <BasketRow
+              key={index}
+              item={item}
+              pricing={pricing}
+              soldOut={!isAvailable(item.foodType)}
+              onChange={() => onChange(index)}
+              onQuantity={(quantity) => onQuantity(index, quantity)}
+            />
+          ))}
+        </ul>
+        <button type="button" className="ow-add" onClick={onAdd}>
+          <Plus aria-hidden="true" />
+          Add more food
+        </button>
+        {/* Last, right above the button that sends the order. */}
+        <Pair
+          name={isStaff ? "How will they pay?" : "How will you pay?"}
+          answers={PAYMENTS.map(({ method, label }) => ({
+            label,
+            isChosen: paymentMethod === method,
+            onPick: () => onPayment(method),
+          }))}
+        />
       </div>
-      <ul className="ow-card">
-        {items.map((item, index) => (
-          <BasketRow
-            key={index}
-            item={item}
-            pricing={pricing}
-            soldOut={!isAvailable(item.foodType)}
-            onChange={() => onChange(index)}
-            onQuantity={(quantity) => onQuantity(index, quantity)}
-          />
-        ))}
-      </ul>
-      <button type="button" className="ow-add" onClick={onAdd}>
-        <Plus aria-hidden="true" />
-        Add more food
-      </button>
-      {/* Last, right above the button that sends the order. */}
-      <Pair
-        name="How will you pay?"
-        answers={PAYMENTS.map(({ method, label, detail }) => ({
-          label,
-          details: [detail],
-          isChosen: paymentMethod === method,
-          onPick: () => onPayment(method),
-        }))}
-      />
     </WizardScreen>
   );
 }

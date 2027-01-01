@@ -11,7 +11,12 @@ import {
   isOpenOrder,
   mustPayFirst,
 } from "../src/utils/orderStatus.js";
-import { formatTime, getClosedReason } from "../src/utils/serviceHours.js";
+import {
+  describeClosed,
+  formatTime,
+  getClosedReason,
+} from "../src/utils/serviceHours.js";
+import { getItemName } from "../src/utils/orderItems.js";
 
 // Monday, 4:00 PM in Addis Ababa.
 const ORDERED = "2026-11-02T13:00:00Z";
@@ -38,7 +43,7 @@ test("every status says where the food is and what to do", () => {
     [{}, "We got your order", arrives],
     [{ status: "in_progress" }, "We're cooking your food", arrives],
     [{ status: "arrived" }, "Your food is here!", "Meet the rider at Block 12."],
-    [{ status: "delivered" }, "Enjoy your food!", "Your order was delivered."],
+    [{ status: "delivered" }, "Enjoy your food!", ""],
     [{ status: "canceled" }, "This order was canceled", ""],
     [{ status: "cancelled" }, "This order was canceled", ""],
     [
@@ -49,7 +54,7 @@ test("every status says where the food is and what to do", () => {
     [
       { status: "no_show" },
       "We can't reach you",
-      "Our rider came to Block 12 but couldn't find you. Go there now, or call us.",
+      "Go to Block 12 now, or call us.",
     ],
     [{ location: "" }, "We got your order", "Arrives 7:00 – 8:00 PM at your block."],
   ]) {
@@ -108,7 +113,7 @@ test("late food is not promised again", () => {
   assert.equal(getArrival("", ORDERED), null);
   assert.equal(
     describe({}, at("18:00:00"))[1],
-    "It should be at Block 12 by now. If it isn't, call us.",
+    "Not at Block 12 yet? Call us.",
   );
   assert.equal(describe({ createdAt: "2026-11-02T16:00:00Z" })[1], "We bring it to Block 12.");
 });
@@ -134,4 +139,28 @@ test("ordering closes in Addis Ababa time, after the closing minute", () => {
 test("the food of older orders is kept as text", () => {
   assert.deepEqual(getOrderItems({ items: '[{"foodType":"donut"}]' }), [{ foodType: "donut" }]);
   for (const items of [null, "", "broken", "{}"]) assert.deepEqual(getOrderItems({ items }), []);
+});
+
+test("a closed kitchen is explained in a few words", () => {
+  const hours = { cutoffTime: "18:00", weeklyDays: ["Fri", "Mon"] };
+  assert.deepEqual(describeClosed("time", hours), {
+    title: "Closed for today",
+    text: "Ordering closes at 6:00 PM",
+  });
+  assert.deepEqual(describeClosed("day", hours), {
+    title: "Closed today",
+    text: "Open Mon, Fri",
+  });
+  assert.equal(describeClosed("day", { weeklyDays: [] }).text, "");
+  assert.deepEqual(describeClosed("paused", { tempCloseReason: "Holiday" }), {
+    title: "Closed for now",
+    text: "Holiday",
+  });
+});
+
+test("a sandwich is called by its size, other food by its name", () => {
+  assert.equal(getItemName({ foodType: "ertib", ertibType: "special" }), "Special Ertib");
+  assert.equal(getItemName({ foodType: "wrap", ertibType: "normal" }), "Normal Wrap");
+  assert.equal(getItemName({ foodType: "ertib" }), "Normal Ertib");
+  assert.equal(getItemName({ foodType: "donut" }), "Donut");
 });

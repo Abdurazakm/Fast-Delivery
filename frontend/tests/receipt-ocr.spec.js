@@ -279,7 +279,7 @@ test("original-image retry remains editable and does not overwrite manual input"
   );
   await expect(page.getByLabel("Amount on the receipt (Birr)")).toHaveValue("1250");
   await expect(page.getByRole("button", { name: "Send receipt", exact: true })).toBeDisabled();
-  await expect(page.getByText(/This is 975 Birr more than the 275 Birr to pay/)).toBeVisible();
+  await expect(page.getByText(/This is 975 Birr more than 275 Birr/)).toBeVisible();
   await page.getByLabel("Amount on the receipt (Birr)").fill("275");
   let payload;
   await page.route("**/payment-proof", async (route) => {
@@ -382,7 +382,7 @@ test("upload failure retains receipt and corrections for retry", async ({ page }
   await expect(page.locator("#payment-card")).toContainText("We're checking your receipt");
 });
 
-for (const [amount, difference] of [[250, '25 Birr less than the 275 Birr'], [325.01, '50.01 Birr more than the 275 Birr']]) {
+for (const [amount, difference] of [[250, '25 Birr less than 275 Birr'], [325.01, '50.01 Birr more than 275 Birr']]) {
   test(`mismatched receipt ${amount} blocks submission and explains the difference`, async ({ page }) => {
     let uploads = 0;
     await page.route('**/payment-proof', route => { uploads++; return route.fulfill({ json: {} }); });
@@ -395,7 +395,7 @@ for (const [amount, difference] of [[250, '25 Birr less than the 275 Birr'], [32
     expect(uploads).toBe(0);
     await page.getByLabel('Amount on the receipt (Birr)').fill('275');
     await expect(page.getByRole('button', { name: 'Send receipt', exact: true })).toBeEnabled();
-    await expect(page.getByText(/Is it the right receipt/)).toHaveCount(0);
+    await expect(page.getByText(/Check the photo, or call us/)).toHaveCount(0);
   });
 }
 
@@ -409,8 +409,7 @@ for (const amount of [300, 325]) {
     });
     await page.locator('input[type="file"]').setInputFiles(receipt);
     await page.evaluate(amount => window.ocrRequests[0]({ success: true, amount }), amount);
-    await expect(page.getByText(`${amount - 275} Birr more than 275 Birr. That's fine.`)).toBeVisible();
-    await expect(page.getByText(/Is it the right receipt/)).toHaveCount(0);
+    await expect(page.getByText(/Check the photo, or call us/)).toHaveCount(0);
     await page.getByRole('button', { name: 'Send receipt', exact: true }).click();
     await expect(page.locator("#payment-card")).toContainText("We're checking your receipt");
     expect(payload).toContain(`name="amountPaid"\r\n\r\n${amount}\r\n`);
@@ -425,7 +424,7 @@ test('partial order compares the receipt against the remaining balance', async (
   await page.reload();
   await page.locator('input[type="file"]').setInputFiles(receipt);
   await page.evaluate(() => window.ocrRequests[0]({ success: true, amount: 275.3 }));
-  await expect(page.getByText(/100.10 Birr more than the 175.20 Birr to pay/)).toBeVisible();
+  await expect(page.getByText(/100.10 Birr more than 175.20 Birr/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Send receipt', exact: true })).toBeDisabled();
   await page.getByLabel('Amount on the receipt (Birr)').fill('175.20');
   await expect(page.getByRole('button', { name: 'Send receipt', exact: true })).toBeEnabled();

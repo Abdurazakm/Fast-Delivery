@@ -1,8 +1,8 @@
-/* The page after ordering. Colours and shared pieces are in wizard.css. */
+/* The page after ordering. Colours are in index.css, shared parts in ui.css. */
 .order-wizard.track {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 0.75rem;
+  gap: 1rem;
   padding: 0.75rem 1rem 6.5rem;
 }
 .track svg {
@@ -10,7 +10,7 @@
 }
 .track small {
   display: block;
-  color: var(--ow-muted);
+  color: var(--color-muted);
   font-size: 0.95rem;
   font-weight: 500;
   letter-spacing: 0;
@@ -18,9 +18,6 @@
 .order-wizard.track .ow-hint {
   margin: 0;
   text-align: left;
-}
-.track-danger {
-  color: #b3261e;
 }
 
 /* Where the food is */
@@ -39,16 +36,16 @@
   height: 3.5rem;
   padding: 0.85rem;
   border-radius: 50%;
-  background: var(--ow-orange);
+  background: var(--color-main);
   color: #fff;
 }
 .track-status.is-delivered .track-headline > svg {
-  background: #e2f2d6;
-  color: #2f6a17;
+  background: var(--color-good-soft);
+  color: var(--color-good);
 }
 .track-status.is-canceled .track-headline > svg {
-  background: var(--ow-line);
-  color: var(--ow-muted);
+  background: var(--color-line);
+  color: var(--color-muted);
 }
 .track-status h1 {
   font-size: clamp(1.35rem, 6.6vw, 1.75rem);
@@ -62,14 +59,14 @@
   font-weight: 500;
   line-height: 1.35;
 }
-.track-status .ow-main-button {
+.track-status .ui-main-button {
   margin-top: 1rem;
 }
 .track-steps {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   margin: 1.2rem -0.5rem 0;
-  color: var(--ow-muted);
+  color: var(--color-muted);
   font-size: clamp(0.72rem, 3.3vw, 0.875rem);
   font-weight: 600;
   line-height: 1.2;
@@ -86,11 +83,11 @@
   right: 50%;
   width: 100%;
   height: 4px;
-  background: var(--ow-line);
+  background: var(--color-line);
 }
 .track-steps li.is-done::before,
 .track-steps li.is-now::before {
-  background: var(--ow-ink);
+  background: var(--color-ink);
 }
 .track-steps i {
   position: relative;
@@ -100,23 +97,23 @@
   width: 1.6rem;
   height: 1.6rem;
   margin: 0 auto 0.4rem;
-  border: 4px solid var(--ow-line);
+  border: 4px solid var(--color-line);
   border-radius: 50%;
   background: #fff;
 }
 .track-steps .is-done i {
-  border-color: var(--ow-ink);
-  background: var(--ow-ink);
+  border-color: var(--color-ink);
+  background: var(--color-ink);
   color: #fff;
 }
 .track-steps .is-now i {
-  border-color: var(--ow-orange);
-  background: var(--ow-orange);
-  box-shadow: 0 0 0 5px var(--ow-soft);
+  border-color: var(--color-main);
+  background: var(--color-main);
+  box-shadow: 0 0 0 5px var(--color-soft);
 }
 .track-steps .is-done,
 .track-steps .is-now {
-  color: var(--ow-ink);
+  color: var(--color-ink);
 }
 .track-steps .is-now {
   font-weight: 800;
@@ -140,7 +137,7 @@
   height: 2.6rem;
   padding: 0.62rem;
   border-radius: 50%;
-  background: var(--ow-soft);
+  background: var(--color-soft);
 }
 .track-line p {
   flex: 1;
@@ -152,21 +149,12 @@
   letter-spacing: -0.01em;
 }
 .track-line p button {
-  color: var(--ow-ink);
+  color: var(--color-ink);
   font-size: 0.95rem;
   font-weight: 700;
   text-align: left;
   text-decoration: underline;
   text-underline-offset: 3px;
-}
-.order-wizard .track-small-button {
-  flex: none;
-  min-width: 5rem;
-  padding: 0 1rem;
-  border-radius: 2rem;
-  background: var(--ow-orange);
-  color: #fff;
-  font-weight: 700;
 }
 
 /* Paying */
@@ -192,7 +180,7 @@
   width: 2rem;
   height: 2rem;
   border-radius: 50%;
-  background: var(--ow-ink);
+  background: var(--color-ink);
   color: #fff;
   font-size: 1.05rem;
   font-style: normal;
@@ -209,7 +197,7 @@
   gap: 0.5rem;
   padding: 0.55rem 0.55rem 0.55rem 1rem;
   border-radius: 18px;
-  background: var(--ow-page);
+  background: var(--color-page);
 }
 .track-accounts span {
   flex: 1 1 max-content;
@@ -219,22 +207,6 @@
   font-size: clamp(1.1rem, 5.6vw, 1.35rem);
   font-weight: 800;
   font-variant-numeric: tabular-nums;
-}
-.track-accounts button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4rem;
-  min-width: 5.9rem;
-  min-height: 2.9rem;
-  border-radius: 2rem;
-  background: #fff;
-  box-shadow: 0 1px 4px #2b140833;
-  font-weight: 700;
-}
-.track-accounts svg {
-  width: 1.1rem;
-  height: 1.1rem;
 }
 .track-name {
   margin-bottom: 0.5rem;
@@ -250,19 +222,19 @@
 .order-wizard .ow-add.track-photo {
   margin: 0;
   padding: 0.75rem 1rem;
-  background: var(--ow-soft);
+  background: var(--color-soft);
   cursor: pointer;
 }
 .order-wizard .track-photo svg {
   width: 2.6rem;
   height: 2.6rem;
   padding: 0.55rem;
-  background: var(--ow-orange);
+  background: var(--color-main);
   color: #fff;
   stroke-width: 2.25;
 }
 input:focus-visible + .track-photo {
-  outline: 3px solid var(--ow-ink);
+  outline: 3px solid var(--color-ink);
   outline-offset: 2px;
 }
 .track-receipt {
@@ -274,14 +246,8 @@ input:focus-visible + .track-photo {
   width: 5.5rem;
   height: 7rem;
   border-radius: 14px;
-  background: var(--ow-page);
+  background: var(--color-page);
   object-fit: contain;
-}
-.track-receipt button {
-  padding: 0 1.1rem;
-  border-radius: 2rem;
-  box-shadow: inset 0 0 0 1.5px #c9b7a5;
-  font-weight: 700;
 }
 .track-reading {
   display: flex;
@@ -302,7 +268,7 @@ input:focus-visible + .track-photo {
 .track-field {
   font-weight: 700;
 }
-.track-field .ow-input {
+.order-wizard .track-field .ui-input {
   margin: 0.35rem 0 0;
 }
 .track-pay .ow-hint:empty {
@@ -318,7 +284,7 @@ input:focus-visible + .track-photo {
   align-items: center;
   gap: 0.75rem;
   padding: 0.7rem 0;
-  border-bottom: 1px solid var(--ow-line);
+  border-bottom: 1px solid var(--color-line);
 }
 .track-food img {
   flex: none;
@@ -337,7 +303,7 @@ input:focus-visible + .track-photo {
   letter-spacing: -0.01em;
 }
 .track-food li > span {
-  color: var(--ow-muted);
+  color: var(--color-muted);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -354,26 +320,12 @@ input:focus-visible + .track-photo {
   gap: 0.6rem;
   margin-top: 0.9rem;
 }
-.order-wizard .track-changes > * {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.45rem;
-  min-height: 3.1rem;
-  border-radius: 18px;
-  box-shadow: inset 0 0 0 1.5px #c9b7a5;
-  font-weight: 700;
-  text-align: center;
-}
-.track-changes svg {
-  flex: none;
-  width: 1.05rem;
-  height: 1.05rem;
-  color: var(--ow-orange);
+.track-changes > * {
+  padding-inline: 0.5rem;
 }
 .track-why {
   margin-top: 0.7rem;
-  color: var(--ow-muted);
+  color: var(--color-muted);
   font-weight: 500;
   line-height: 1.35;
 }
@@ -387,38 +339,23 @@ input:focus-visible + .track-photo {
   grid-template-columns: 1fr 1fr;
   gap: 0.6rem;
 }
-.track-help a {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.55rem;
-  min-height: 3.1rem;
-  border-radius: 18px;
-  background: #fff;
-  box-shadow: var(--ow-shadow);
-  font-weight: 700;
-}
-.track-help svg {
-  width: 1.15rem;
-  height: 1.15rem;
-}
 .track-help p {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
   margin-top: 0.4rem;
-  color: var(--ow-muted);
+  color: var(--color-muted);
 }
 .track-help b {
-  color: var(--ow-ink);
+  color: var(--color-ink);
   white-space: nowrap;
 }
 .track-help button {
   display: flex;
   align-items: center;
   gap: 0.45rem;
-  color: var(--ow-ink);
+  color: var(--color-ink);
   font-weight: 700;
 }
 .track-history {
@@ -435,12 +372,12 @@ input:focus-visible + .track-photo {
   justify-content: space-between;
   gap: 1rem;
   padding: 0.5rem 0;
-  border-top: 1px solid var(--ow-line);
+  border-top: 1px solid var(--color-line);
   font-size: 0.9rem;
 }
 .track-history time {
   flex: none;
-  color: var(--ow-muted);
+  color: var(--color-muted);
 }
 
 /* Finding an order with its code */
@@ -456,7 +393,7 @@ input:focus-visible + .track-photo {
   margin-inline: auto;
   padding: 1.15rem;
   border-radius: 50%;
-  background: var(--ow-soft);
+  background: var(--color-soft);
 }
 .track-find h1 {
   margin: 0.8rem 0;
@@ -479,21 +416,21 @@ input:focus-visible + .track-photo {
   margin: 0.5rem 0 0.9rem;
   border-radius: 24px;
   background: #fff;
-  box-shadow: var(--ow-shadow);
+  box-shadow: var(--shadow-card);
   font-size: 1.9rem;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
 .track-code:focus-within {
-  box-shadow: 0 0 0 3px var(--ow-orange);
+  box-shadow: 0 0 0 3px var(--color-main);
 }
 .track-code input {
   width: 7.2ch;
   outline: 0;
-  caret-color: var(--ow-orange);
+  caret-color: var(--color-main);
 }
 .track-code input::placeholder {
-  color: #b3a496;
+  color: var(--color-edge);
   font-weight: 600;
 }
 
@@ -508,7 +445,7 @@ input:focus-visible + .track-photo {
   gap: 0.85rem;
   padding: 0.8rem 0.9rem;
   border-radius: 24px;
-  background: var(--color-amber-600);
+  background: var(--color-main);
   color: #fff;
 }
 .open-order svg {
@@ -518,7 +455,7 @@ input:focus-visible + .track-photo {
   padding: 0.7rem;
   border-radius: 50%;
   background: #fff;
-  color: var(--color-amber-600);
+  color: var(--color-main);
 }
 .open-order span {
   flex: 1;

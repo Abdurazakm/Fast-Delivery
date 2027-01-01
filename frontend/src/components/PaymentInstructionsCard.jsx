@@ -253,13 +253,12 @@ export default function PaymentInstructionsCard({ order, onOrderUpdated }) {
 
   if (!canUpload) {
     return (
-      <section id="payment-card" className="ow-card track-line" aria-label="Payment">
+      <section id="payment-card" className="ui-card track-line" aria-label="Payment">
         <ReceiptText aria-hidden="true" />
         <p>
           <b>We're checking your receipt</b>
-          <small>You don't need to do anything</small>
           <button type="button" onClick={() => setShowReuploadForm(true)}>
-            Wrong photo? Send another
+            Send another photo
           </button>
         </p>
       </section>
@@ -287,19 +286,18 @@ export default function PaymentInstructionsCard({ order, onOrderUpdated }) {
     requiredCents <= 0
       ? "There is nothing to pay for this order."
       : !hasValidAmount
-        ? "Type the amount that is on your receipt."
-        : `This is ${difference} Birr ${extraCents < 0 ? "less" : "more"} than the ${formatBirr(due)} Birr to pay. Is it the right receipt? If you sent the wrong amount, call us.`;
+        ? "Type the amount on your receipt."
+        : `This is ${difference} Birr ${extraCents < 0 ? "less" : "more"} than ${formatBirr(due)} Birr. Check the photo, or call us.`;
   const amountFeedbackId = `${receiptInputId}-amount-feedback`;
   // Not before we tried to read the photo ourselves.
   const showsAmountProblem =
     !amountAccepted && (amountInput !== "" || (!isScanning && !ocrWarning));
 
   return (
-    <section id="payment-card" className="ow-card track-pay" aria-label="Payment">
+    <section id="payment-card" className="ui-card track-pay" aria-label="Payment">
       {payment.isRejected && (
         <p className="ow-hint is-wrong">
-          We couldn't accept your last receipt. Send a clear photo of it, or pay
-          again if the money did not go through.
+          We couldn't accept your receipt. Send a clear photo, or pay again.
         </p>
       )}
       {payment.paid > 0 && (
@@ -324,6 +322,7 @@ export default function PaymentInstructionsCard({ order, onOrderUpdated }) {
                 </span>
                 <button
                   type="button"
+                  className="ui-button is-white"
                   onClick={() => handleCopy(number)}
                   aria-label={`Copy ${label} number`}
                 >
@@ -344,7 +343,7 @@ export default function PaymentInstructionsCard({ order, onOrderUpdated }) {
       )}
 
       <h2>
-        {!isChecking && <i>2</i>} Send us the receipt
+        {!isChecking && <i>2</i>} Send the receipt
       </h2>
       <form onSubmit={handleSubmitProof} className="receipt-upload-form">
         <input
@@ -366,10 +365,7 @@ export default function PaymentInstructionsCard({ order, onOrderUpdated }) {
             className="ow-add track-photo"
           >
             <ImagePlus aria-hidden="true" />
-            <span>
-              Add a screenshot
-              <small>Of the receipt or the payment SMS</small>
-            </span>
+            <span>Add a screenshot</span>
           </label>
         ) : (
           <>
@@ -377,6 +373,7 @@ export default function PaymentInstructionsCard({ order, onOrderUpdated }) {
               <img src={previewUrl} alt="Your receipt" />
               <button
                 type="button"
+                className="ui-button is-soft"
                 disabled={isUploading}
                 onClick={() => {
                   fileInputRef.current.value = "";
@@ -403,7 +400,7 @@ export default function PaymentInstructionsCard({ order, onOrderUpdated }) {
             <label className="track-field">
               Amount on the receipt (Birr)
               <input
-                className="ow-input"
+                className="ui-input"
                 type="number"
                 inputMode="decimal"
                 step="0.01"
@@ -426,14 +423,11 @@ export default function PaymentInstructionsCard({ order, onOrderUpdated }) {
               className={`ow-hint ${showsAmountProblem ? "is-wrong" : ""}`}
             >
               {showsAmountProblem && amountValidationMessage}
-              {amountAccepted &&
-                extraCents > 0 &&
-                `${difference} Birr more than ${formatBirr(due)} Birr. That's fine.`}
             </p>
             <label className="track-field">
               Transaction number
               <input
-                className="ow-input"
+                className="ui-input"
                 type="text"
                 value={refInput}
                 onChange={(e) => {
@@ -441,7 +435,7 @@ export default function PaymentInstructionsCard({ order, onOrderUpdated }) {
                   setRefInput(e.target.value);
                 }}
                 disabled={isUploading}
-                placeholder="If you can see it"
+                placeholder="Optional"
                 autoComplete="off"
                 autoCapitalize="characters"
                 spellCheck={false}
@@ -460,7 +454,7 @@ export default function PaymentInstructionsCard({ order, onOrderUpdated }) {
           <div className="receipt-submit-actions">
             <button
               type="submit"
-              className="ow-main-button"
+              className="ui-main-button"
               disabled={isUploading || !amountAccepted}
               aria-describedby={!amountAccepted ? amountFeedbackId : undefined}
             >
@@ -472,7 +466,7 @@ export default function PaymentInstructionsCard({ order, onOrderUpdated }) {
       {isChecking && (
         <button
           type="button"
-          className="ow-second-button"
+          className="ui-text-button"
           onClick={() => {
             handleClearSelectedFile();
             setShowReuploadForm(false);

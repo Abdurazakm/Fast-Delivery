@@ -130,7 +130,7 @@ test("repeats the usual order in 2 taps, at today's prices and without sold-out 
       items: [{ ...ertib, quantity: 2, unitPrice: 1 }, { foodType: "donut", quantity: 1 }] },
   });
   await page.goto("/order");
-  await expect(page.getByText("Sold out today: Donut")).toBeVisible();
+  await expect(page.getByText("Sold out: Donut")).toBeVisible();
   const payload = await order(page, [/^Your usual/, "Order · 100 Birr"]);
   expect(payload.items).toEqual([{ ...ertib, quantity: 2, unitPrice: 50, lineTotal: 100 }]);
   expect(payload.paymentMethod).toBe("online");
@@ -253,7 +253,7 @@ test("a small phone shows every topping, block and the place without scrolling",
   await button(page, "Block 14").click();
   await page.getByLabel("Phone number").fill("0911234567");
   await expect(title(page)).toHaveText("Check your order");
-  await expect.poll(() => isInTheOpen(button(page, /^Block 14.* Delivery included/))).toBe(true);
+  await expect.poll(() => isInTheOpen(button(page, /^Block 14 Arrives/))).toBe(true);
 });
 
 test("quick taps on − stop at 1 and never remove the food", async ({ page }) => {
@@ -305,10 +305,10 @@ test("both ways to pay are in view, and one tap changes it", async ({ page }) =>
   await setup(page, { basket: [ertib] });
   await page.goto("/order");
   await button(page, /^Back to your order/).click();
-  await expect(button(page, "Cash When food arrives")).toHaveAttribute("aria-pressed", "true");
-  await expect.poll(() => isInTheOpen(button(page, "Cash When food arrives"))).toBe(true);
-  await expect.poll(() => isInTheOpen(button(page, "Telebirr or bank After you order"))).toBe(true);
-  const payload = await order(page, ["Telebirr or bank After you order", "Order · 50 Birr"]);
+  await expect(button(page, "Cash")).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => isInTheOpen(button(page, "Cash"))).toBe(true);
+  await expect.poll(() => isInTheOpen(button(page, "Transfer"))).toBe(true);
+  const payload = await order(page, ["Transfer", "Order · 50 Birr"]);
   expect(payload.paymentMethod).toBe("online");
   await expect(page).toHaveURL(/#payment-card$/);
 });
@@ -451,7 +451,8 @@ test("turning toppings on and off changes the price and keeps ketchup choices co
   await expect(button(page, "Extra ketchup")).toHaveAttribute("aria-checked", "false");
   await button(page, "Spice").click();
   await button(page, "Add · 80 Birr").click();
-  await expect(page.getByRole("listitem").getByText("1 egg", { exact: true })).toBeVisible();
+  await expect(page.getByRole("listitem").getByText("Special Ertib")).toBeVisible();
+  await expect(page.getByText(/1 egg/)).toHaveCount(0);
   const payload = await order(page, ["Order · 80 Birr cash"]);
   expect(payload.items).toEqual([{ ...ertib, ertibType: "special", ketchup: false, spices: false,
     doubleFelafil: true, unitPrice: 80, lineTotal: 80 }]);
@@ -551,7 +552,7 @@ test("block, another place and phone can each be changed", async ({ page }) => {
   await button(page, /^Back to your order/).click();
   await button(page, /^Block 14 /).click();
   await button(page, "Block 7").click();
-  await expect(button(page, /^Block 7 Arrives .* Delivery included *Change$/)).toBeVisible();
+  await expect(button(page, /^Block 7 Arrives .* [AP]M *Change$/)).toBeVisible();
   await button(page, /0911 234 567/).click();
   await button(page, "Keep this number").click();
   // Typing starts a new number, with nothing to delete first.
@@ -572,7 +573,7 @@ test("changing a sent order keeps its payment and saves with PUT", async ({ page
   await page.goto("/order?edit=FD-123456");
   await expect(title(page)).toHaveText("Change your order");
   await expect(page.getByRole("listitem")).toHaveCount(1);
-  await expect(button(page, /^Telebirr or bank/)).toHaveAttribute("aria-pressed", "true");
+  await expect(button(page, "Transfer")).toHaveAttribute("aria-pressed", "true");
   await button(page, /^Block 14 /).click();
   await button(page, "Block 2").click();
   let request;
@@ -626,7 +627,7 @@ test("new food can be added to an order that is already open", async ({ page }) 
   await button(page, "Order · 20 Birr cash").click();
   await button(page, "Add this food to it").click();
 
-  await expect(page.getByText("Your new food is in. Save to finish.")).toBeVisible();
+  await expect(page.getByText("Food added. Save to finish.")).toBeVisible();
   await expect(page.getByRole("listitem")).toHaveCount(2);
   await page.reload();
   await expect(page.getByRole("listitem")).toHaveCount(2);
@@ -688,7 +689,7 @@ test("the time the food arrives is shown before ordering", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-11-02T12:00:00Z"));
   await page.goto("/order");
   await button(page, /^Back to your order/).click();
-  await expect(button(page, /^Block 14 Arrives 7:00 – 8:00 PM Delivery included/)).toBeVisible();
+  await expect(button(page, /^Block 14 Arrives 7:00 – 8:00 PM/)).toBeVisible();
 });
 
 test("a failed order shows why and can be sent again", async ({ page }) => {
@@ -765,7 +766,7 @@ for (const width of [320, 375, 430, 768, 1280]) {
           .filter((el) => Math.min(el.offsetWidth, el.offsetHeight) < 43.5 ||
             (el.matches(".ow-row-item") && el.offsetWidth < 140));
         const nav = [...document.querySelectorAll("nav")].at(-1).getBoundingClientRect();
-        const main = document.querySelector(".ow-bar .ow-main-button")?.getBoundingClientRect();
+        const main = document.querySelector(".ow-bar .ui-main-button")?.getBoundingClientRect();
         const covered = main && nav.top > innerHeight / 2 && main.bottom > nav.top;
         return [
           ...wide.map((el) => `too wide: ${el.tagName}.${el.className}`),

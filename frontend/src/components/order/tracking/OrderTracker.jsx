@@ -12,17 +12,12 @@ import {
 import API from "../../../api";
 import PaymentInstructionsCard from "../../PaymentInstructionsCard";
 import PushNotificationPrompt from "../../PushNotificationPrompt";
-import WizardDialog from "../wizard/WizardDialog";
+import Dialog from "../../Dialog";
 import OptionTags from "../wizard/OptionTags";
-import { isSpecial } from "../wizard/choices";
 import StatusIcon from "./StatusIcon";
 import { ORDER_AGAIN, refillBasket } from "../../../utils/basket";
 import { itemPhoto } from "../../../utils/foodPhotos";
-import {
-  FOOD_TYPE_LABELS,
-  isPlainFood,
-  isSandwich,
-} from "../../../utils/orderItems";
+import { getItemName, isPlainFood } from "../../../utils/orderItems";
 import {
   canStillChange,
   describeOrder,
@@ -79,7 +74,7 @@ function Status({ order, cutoffTime, now }) {
       id="order-next-step"
       tabIndex={-1}
       aria-labelledby="order-status"
-      className={`ow-card track-status is-${status}`}
+      className={`ui-card track-status is-${status}`}
     >
       <div className="track-headline" aria-live="polite" aria-atomic="true">
         <StatusIcon order={order} />
@@ -89,7 +84,7 @@ function Status({ order, cutoffTime, now }) {
         </div>
       </div>
       {status === "no_show" && (
-        <a className="ow-main-button" href={SUPPORT_CALL}>
+        <a className="ui-main-button" href={SUPPORT_CALL}>
           Call us
         </a>
       )}
@@ -108,15 +103,10 @@ function PaymentLine({ order }) {
 
   const Icon = kind === "cash" ? Banknote : Check;
   return (
-    <section id="payment-card" className="ow-card track-line" aria-label="Payment">
+    <section id="payment-card" className="ui-card track-line" aria-label="Payment">
       <Icon aria-hidden="true" />
       <p>
         <b>{kind === "cash" ? `Pay ${formatBirr(due)} Birr in cash` : "Paid"}</b>
-        {kind === "cash" && (
-          <small>
-            {canStillChange(order) ? "When your food arrives" : "To the rider"}
-          </small>
-        )}
         {refund > 0 && isOpenOrder(order) && (
           <small>The rider gives you {formatBirr(refund)} Birr back in cash</small>
         )}
@@ -134,7 +124,7 @@ function getLinePrice(item) {
 
 function Food({ order, children }) {
   return (
-    <section className="ow-card track-food" aria-label="Your food">
+    <section className="ui-card track-food" aria-label="Your food">
       <ul>
         {getOrderItems(order).map((item, index) => (
           <li key={index}>
@@ -142,8 +132,7 @@ function Food({ order, children }) {
             <div>
               <b>
                 {Number(item.quantity) || 1} ×{" "}
-                {isSandwich(item.foodType) && isSpecial(item) && "Special "}
-                {FOOD_TYPE_LABELS[item.foodType] || "Ertib"}
+                {getItemName(item)}
               </b>
               {!isPlainFood(item.foodType) && <OptionTags item={item} />}
             </div>
@@ -183,28 +172,25 @@ function CancelDialog({ order, onCanceled, onClose }) {
   };
 
   return (
-    <WizardDialog title="Cancel this order?" onClose={onClose}>
-      <p>
-        You won't get this food.
-        {hasPaid && " Call us about the money you sent."}
-      </p>
+    <Dialog title="Cancel this order?" onClose={onClose}>
+      {hasPaid && <p>Call us about the money you sent.</p>}
       {error && (
         <p className="ow-hint is-wrong" role="alert">
           {error}
         </p>
       )}
-      <button type="button" className="ow-main-button" onClick={onClose}>
+      <button type="button" className="ui-main-button" onClick={onClose}>
         Keep my order
       </button>
       <button
         type="button"
-        className="ow-second-button track-danger"
+        className="ui-text-button is-red"
         onClick={cancel}
         disabled={isSending}
       >
         {isSending ? "Canceling…" : "Cancel order"}
       </button>
-    </WizardDialog>
+    </Dialog>
   );
 }
 
@@ -226,19 +212,21 @@ function Changes({ order, availability, role, now, onCancel }) {
       <p className="track-why">
         {closed === "time"
           ? `Changes closed at ${formatTime(availability.cutoffTime)}.`
-          : "We are closed, so this order can't be changed here."}{" "}
-        Something wrong? Call us.
+          : "We are closed, so this order can't be changed."}
       </p>
     );
   }
 
   return (
     <div className="track-changes">
-      <Link to={`/order?edit=${encodeURIComponent(order.trackingCode)}`}>
+      <Link
+        className="ui-button is-soft"
+        to={`/order?edit=${encodeURIComponent(order.trackingCode)}`}
+      >
         <Pencil aria-hidden="true" />
         Change order
       </Link>
-      <button type="button" className="track-danger" onClick={onCancel}>
+      <button type="button" className="ui-button is-red" onClick={onCancel}>
         Cancel order
       </button>
     </div>
@@ -266,11 +254,12 @@ function CodeAndHelp({ code }) {
   return (
     <section className="track-help" aria-label="Help">
       <div>
-        <a href={SUPPORT_CALL}>
+        <a className="ui-button is-white" href={SUPPORT_CALL}>
           <PhoneCall aria-hidden="true" />
           Call us
         </a>
         <a
+          className="ui-button is-white"
           href={getTelegramLink(`Hello, I need help with order ${code}`)}
           target="_blank"
           rel="noopener noreferrer"
@@ -299,7 +288,7 @@ function History({ order }) {
   const entries = Array.isArray(order.statusHistory) ? order.statusHistory : [];
   if (entries.length === 0) return null;
   return (
-    <details className="ow-card track-history">
+    <details className="ui-card track-history">
       <summary>History (staff only)</summary>
       <ol>
         {entries.map((entry, index) => (
@@ -346,7 +335,7 @@ export default function OrderTracker({
 
       {["delivered", "canceled"].includes(status) && canOrder && (
         <Link
-          className="ow-main-button"
+          className="ui-main-button"
           to={ORDER_AGAIN}
           onClick={() => refillBasket(order)}
         >
@@ -412,12 +401,12 @@ export function FindOrder({ message, onFind, onRetry }) {
         </p>
       )}
       {onRetry && (
-        <button type="button" className="ow-main-button" onClick={onRetry}>
+        <button type="button" className="ui-main-button" onClick={onRetry}>
           Try again
         </button>
       )}
       <form onSubmit={find}>
-        <label htmlFor="order-code">Type your order code</label>
+        <label htmlFor="order-code">Order code</label>
         {/* Every code is FD- and six numbers, so only the numbers are typed. */}
         <div className="track-code">
           <b aria-hidden="true">FD-</b>
@@ -435,18 +424,18 @@ export function FindOrder({ message, onFind, onRetry }) {
         </div>
         {isUnfinished && (
           <p className="ow-hint is-wrong" role="alert">
-            The code has 6 numbers, such as FD-123456.
+            The code has 6 numbers.
           </p>
         )}
         <button
           type="submit"
-          className={onRetry ? "ow-second-button" : "ow-main-button"}
+          className={onRetry ? "ui-text-button" : "ui-main-button"}
         >
           Find my order
         </button>
       </form>
-      <Link className="ow-second-button" to="/order">
-        No order yet? Order food
+      <Link className="ui-text-button" to="/order">
+        Order food
       </Link>
     </section>
   );

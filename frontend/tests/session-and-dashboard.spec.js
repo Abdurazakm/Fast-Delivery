@@ -87,11 +87,11 @@ for (const failure of ['offline', 500]) {
     const state = await setup(page, { role: 'employ', signIn: failure });
     await page.goto('/admin');
     await expect(page.getByText("Can't connect right now")).toBeVisible();
-    await expect(page.getByText('Access Denied')).toHaveCount(0);
+    await expect(page.getByText(/access denied/i)).toHaveCount(0);
     expect(await token(page)).toBeTruthy();
     state.signIn = 'ok';
     await page.getByRole('button', { name: 'Try again' }).click();
-    await expect(page.getByText('My Dashboard')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
   });
 }
 test('the profile page survives a weak signal and loads by itself', async ({ page }) => {
@@ -114,11 +114,11 @@ for (const role of ['admin', 'employ', 'supleyer']) {
   test(`${role} gets live orders, also after leaving the dashboard`, async ({ page }) => {
     const state = await setup(page, { role, orders: [order(1, 'pending')] });
     await page.goto('/admin');
-    await expect(page.getByRole('checkbox', { name: '2 × normal Both' })).toBeVisible();
+    await expect(page.getByRole('checkbox', { name: '2 × Normal Ertib' })).toBeVisible();
     await expect.poll(() => state.inStaffRoom).toBe(true);
     state.orders = [order(1, 'pending'), order(2, 'pending')];
     state.push('admin:orders-changed', {});
-    await expect(page.getByRole('checkbox', { name: '4 × normal Both' })).toBeVisible();
+    await expect(page.getByRole('checkbox', { name: '4 × Normal Ertib' })).toBeVisible();
     await page.locator('a[href="/"]:visible').first().click();
     await expect(page).toHaveURL(/\/$/);
     await page.waitForTimeout(300);
@@ -149,7 +149,7 @@ test('signing in and out starts and stops live orders for staff', async ({ page 
   await page.goto('/profile');
   await expect.poll(() => state.live.filter(([name]) => name === 'join-admin').length).toBeGreaterThan(1);
   await page.getByRole('button', { name: 'Password', exact: true }).filter({ visible: true }).click();
-  await page.getByRole('button', { name: 'Log Out' }).click();
+  await page.getByRole('button', { name: 'Log out' }).click();
   await expect.poll(() => state.inStaffRoom).toBe(false);
   await expect.poll(() => state.live).toContainEqual(['leave-user', 17]);
 });
@@ -186,7 +186,7 @@ test('a phone follows an account only while signed in, and never a phone number'
   await expect.poll(lastLink).toEqual(['Bearer fresh-login', { token: 'this-phone', trackingCode: 'FD-100001' }]);
   await page.goto('/profile');
   await page.getByRole('button', { name: 'Password', exact: true }).filter({ visible: true }).click();
-  await page.getByRole('button', { name: 'Log Out' }).click();
+  await page.getByRole('button', { name: 'Log out' }).click();
   await expect.poll(() => lastLink()[0]).toBeNull();
   expect(JSON.stringify(state.links)).not.toContain('"phone"');
 });
@@ -220,7 +220,7 @@ test('a typed code works in small letters, and too many wrong codes are explaine
   });
   await page.route('**/api/orders/latest', route => route.fulfill({ json: [] }));
   await page.goto('/track');
-  await page.getByLabel('Type your order code').fill(' fd-100001 ');
+  await page.getByLabel('Order code').fill(' fd-100001 ');
   await page.getByRole('button', { name: 'Find my order' }).click();
   await expect(page.getByRole('heading', { name: 'We got your order' })).toBeVisible();
   expect(new Set(asked)).toEqual(new Set(['FD-100001']));
@@ -228,10 +228,10 @@ test('a typed code works in small letters, and too many wrong codes are explaine
   await page.goto('/track/FD-100001');
   await expect(page.getByText('Too many wrong codes were tried on this Wi-Fi.')).toBeVisible();
 });
-test('the sign-in page says when food really arrives', async ({ page }) => {
+test('the sign-in page promises no minutes', async ({ page }) => {
   await setup(page, { role: null });
   await page.goto('/login');
-  await expect(page.getByText('Food arrives 1 to 2 hours after ordering closes.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
   await expect(page.getByText(/minute/i)).toHaveCount(0);
 });
 
@@ -241,9 +241,9 @@ test('changing all orders asks first and leaves finished orders alone', async ({
   ] });
   await page.goto('/admin');
   // Canceled food is not cooked: 4 of the 5 orders count.
-  await expect(page.getByRole('checkbox', { name: '8 × normal Both' })).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: '8 × Normal Ertib' })).toBeVisible();
   const changeAll = page.getByLabel('Change status of all listed orders');
-  const dialog = page.getByRole('dialog', { name: 'Change 2 orders to delivered?' });
+  const dialog = page.getByRole('dialog', { name: 'Change 2 orders to Delivered?' });
 
   await changeAll.selectOption('delivered');
   await expect(dialog).toContainText("3 listed orders won't change");
@@ -253,7 +253,7 @@ test('changing all orders asks first and leaves finished orders alone', async ({
 
   await changeAll.selectOption('delivered');
   await dialog.getByRole('button', { name: 'Yes, change' }).click();
-  await expect(page.getByText('✅ 2 orders changed to delivered')).toBeVisible();
+  await expect(page.getByText('2 orders changed to Delivered')).toBeVisible();
   expect(state.writes.map(([, path, body]) => [path, body.status]).sort()).toEqual([
     ['/orders/1/status', 'delivered'], ['/orders/2/status', 'delivered'],
   ]);
@@ -268,8 +268,8 @@ test('staff see a receipt over the total as a tip or fee, and the extra stays on
     }] }),
   ] });
   await page.goto('/admin');
-  await expect(page.getByText('+ 10 ETB extra on receipt').filter({ visible: true })).toHaveCount(1);
-  await page.getByRole('button', { name: 'Inspect Proof' }).filter({ visible: true }).click();
+  await expect(page.getByText('+ 10 Birr extra on receipt').filter({ visible: true })).toHaveCount(1);
+  await page.getByRole('button', { name: 'See receipt' }).filter({ visible: true }).click();
   await expect(page.getByText('Receipt is 10.00 Birr over the total', { exact: true })).toBeVisible();
   await expect(page.getByText(/Probably a tip, or a transfer fee/)).toBeVisible();
   await expect(page.getByText(/Exact Match/)).toHaveCount(0);
@@ -279,8 +279,8 @@ for (const [role, shown] of [['supleyer', false], ['employ', true], ['admin', tr
   test(`search and location filter ${shown ? 'show' : 'are hidden'} for ${role}`, async ({ page }) => {
     await setup(page, { role, orders: [order(1, 'pending'), order(2, 'pending', { location: 'Block 9' })] });
     await page.goto('/admin');
-    await expect(page.getByText('📊 Order Summary (All)')).toBeVisible();
-    await expect(page.getByPlaceholder('Search by tracking, name, phone, location, status')).toHaveCount(shown ? 1 : 0);
+    await expect(page.getByRole('heading', { name: 'Order summary', exact: true })).toBeVisible();
+    await expect(page.getByPlaceholder('Name, phone or code')).toHaveCount(shown ? 1 : 0);
     await expect(page.getByRole('option', { name: 'Block 9' })).toHaveCount(shown ? 1 : 0);
   });
 }
@@ -302,7 +302,7 @@ test('suppliers can filter the summary and the report by food', async ({ page })
   await expect(report).toContainText('Total Price : 1250 Birr'); // 10 items at a cost of 125
 
   await food.selectOption('Sambusa');
-  await expect(page.getByText('📊 Order Summary (Sambusa)')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Order summary · Sambusa', exact: true })).toBeVisible();
   await expect(page.getByRole('checkbox')).toHaveCount(1);
   await expect(page.getByRole('checkbox', { name: '5 × Sambusa' })).toBeVisible();
   await expect(report.locator('tbody tr')).toHaveText(['Sambusa5']);
@@ -311,7 +311,7 @@ test('suppliers can filter the summary and the report by food', async ({ page })
 
   // On a day without it, the choice stays and says so instead of showing all food.
   state.orders = [order(4, 'pending')];
-  await page.getByRole('button', { name: '⬅️' }).click();
+  await page.getByRole('button', { name: 'Day before' }).click();
   await expect(page.getByText('No Sambusa ordered on this day.')).toBeVisible();
   await expect(food).toHaveValue('sambusa');
   await expect(page.getByRole('checkbox')).toHaveCount(0);
@@ -332,24 +332,25 @@ test('admins filter the list, summary, totals and bulk changes by food', async (
   await expect(code(2)).not.toHaveCount(0);
 
   await food.selectOption('Sambusa');
-  await expect(page.getByText('📊 Order Summary (Sambusa)')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Order summary · Sambusa', exact: true })).toBeVisible();
   await expect(page.getByRole('checkbox', { name: '9 × Sambusa' })).toBeVisible();
   // The ertib in order 1 is not counted: 9 sambusa at 145, costing 125 each.
-  await expect(page.getByText('Total Delivered Price: 1305 Birr')).toBeVisible();
-  await expect(page.getByText('Estimated Profit: 180 Birr')).toBeVisible();
+  for (const [name, amount] of [['Food cost', 1125], ['Sales', 1305], ['Profit', 180]]) {
+    await expect(page.locator('dl > div').filter({ hasText: name })).toContainText(`${amount} Birr`);
+  }
   for (const id of [1, 3, 4]) await expect(code(id)).not.toHaveCount(0);
   await expect(code(2)).toHaveCount(0);
 
   // "Change all" touches only the listed orders.
   await page.getByLabel('Change status of all listed orders').selectOption('in_progress');
-  await page.getByRole('dialog', { name: 'Change 2 orders to in_progress?' }).getByRole('button', { name: 'Yes, change' }).click();
-  await expect(page.getByText('✅ 2 orders changed to in_progress')).toBeVisible();
+  await page.getByRole('dialog', { name: 'Change 2 orders to Cooking?' }).getByRole('button', { name: 'Yes, change' }).click();
+  await expect(page.getByText('2 orders changed to Cooking')).toBeVisible();
   expect(state.writes.map(([, path]) => path).sort()).toEqual(['/orders/1/status', '/orders/3/status']);
 
   // Both filters together, including when nothing matches.
   const location = page.locator('select').filter({ has: page.getByRole('option', { name: 'Block 9' }) });
   await location.selectOption('Block 9');
-  await expect(page.getByText('📊 Order Summary (Block 9 · Sambusa)')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Order summary · Block 9 · Sambusa', exact: true })).toBeVisible();
   await expect(page.locator('#hiddenSummaryCard').getByText('Block 9 · Sambusa only', { exact: true })).toHaveCount(1);
   await food.selectOption('Ertib');
   await expect(page.getByText('No Ertib ordered on this day for Block 9.')).toBeVisible();
@@ -358,23 +359,23 @@ test('admins filter the list, summary, totals and bulk changes by food', async (
 test('the food filter is not shown to employees', async ({ page }) => {
   await setup(page, { role: 'employ', orders: [order(1, 'pending')] });
   await page.goto('/admin');
-  await expect(page.getByText('📊 Order Summary (All)')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Order summary', exact: true })).toBeVisible();
   await expect(page.getByLabel('Filter by food')).toHaveCount(0);
 });
 
 test('an emptied price box is not saved as 0', async ({ page }) => {
   const state = await setup(page, { role: 'admin' });
   await page.goto('/availability');
-  await page.getByRole('button', { name: /Dynamic Pricing/ }).click();
-  const price = page.getByLabel('Ertib (Normal) customer price');
+  await page.getByRole('button', { name: 'Prices' }).click();
+  const price = page.getByLabel('Normal Ertib price');
   await expect(price).toHaveValue('145');
   await price.fill('');
-  await page.getByRole('button', { name: 'Save All Menu Prices' }).click();
-  await expect(page.getByText('Enter the customer price for Ertib (Normal). Nothing was saved.')).toBeVisible();
+  await page.getByRole('button', { name: 'Save prices' }).click();
+  await expect(page.getByText('Type the price of "Normal Ertib". Nothing was saved.')).toBeVisible();
   await expect(price).toBeFocused();
   expect(state.writes).toEqual([]);
   await price.fill('150');
-  await page.getByRole('button', { name: 'Save All Menu Prices' }).click();
+  await page.getByRole('button', { name: 'Save prices' }).click();
   await expect.poll(() => state.writes.length).toBe(1);
   expect(state.writes[0][2].ertibNormalPrice).toBe(150);
 });

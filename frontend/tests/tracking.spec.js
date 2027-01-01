@@ -74,7 +74,7 @@ test('the page follows the food from received to delivered', async ({ page }) =>
     await expect(title(page)).toHaveText(heading);
     await expect(page.locator('[aria-current="step"]')).toHaveText(step);
   }
-  await expect(page.getByLabel('Payment')).toContainText('To the rider');
+  await expect(page.getByLabel('Payment')).toHaveText('Pay 430 Birr in cash');
   await expect(page.getByRole('link', { name: 'Change order' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Cancel order' })).toHaveCount(0);
   state.push('order:updated', { id: 1, trackingCode: 'FD-123456', status: 'delivered' });
@@ -99,8 +99,8 @@ test('news about the order on the screen is not said twice', async ({ page }) =>
 for (const [name, order, lines] of [
   ['too much money', { ...online, paymentStatus: 'paid', amountPaid: 500 }, ['Paid', 'The rider gives you 70 Birr back in cash']],
   ['a part of the money', { ...online, paymentStatus: 'partially_paid', amountPaid: 340 }, ['You paid 340 of 430 Birr', 'Send 90 Birr']],
-  ['a receipt that was not accepted', { ...online, paymentStatus: 'rejected' }, ["We couldn't accept your last receipt", 'Send 430 Birr']],
-  ['a receipt we are checking', { ...online, paymentStatus: 'verifying' }, ["We're checking your receipt", "You don't need to do anything"]],
+  ['a receipt that was not accepted', { ...online, paymentStatus: 'rejected' }, ["We couldn't accept your receipt", 'Send 430 Birr']],
+  ['a receipt we are checking', { ...online, paymentStatus: 'verifying' }, ["We're checking your receipt"]],
   ['a receipt, then changed to cash', { paymentStatus: 'verifying' }, ["We're checking your receipt"]],
 ]) {
   test(`the payment box is clear for ${name}`, async ({ page }) => {
@@ -114,7 +114,7 @@ for (const [name, order, lines] of [
 test('a wrong receipt can be replaced, or kept after all', async ({ page }) => {
   await setup(page, { order: { ...online, paymentStatus: 'verifying' } });
   await page.goto('/track/FD-123456');
-  await page.getByRole('button', { name: 'Wrong photo? Send another' }).click();
+  await page.getByRole('button', { name: 'Send another photo' }).click();
   await expect(page.getByText('Add a screenshot')).toBeVisible();
   await expect(page.getByText('0954724664')).toHaveCount(0); // They already paid.
   await page.getByRole('button', { name: 'Keep the photo I sent' }).click();
@@ -165,9 +165,10 @@ test('canceling is easy to back out of, and says why it failed', async ({ page }
 test('after closing the page says why nothing can be changed', async ({ page }) => {
   await setup(page, { now: CLOSED });
   await page.goto('/track/FD-123456');
-  await expect(page.getByText('Changes closed at 6:00 PM. Something wrong? Call us.')).toBeVisible();
+  await expect(page.getByText('Changes closed at 6:00 PM.')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Change order' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Call us' })).toHaveAttribute('href', 'tel:+251954724664');
+  await expect(page.getByRole('link', { name: 'Telegram' })).toHaveAttribute('href', /^https:\/\/t\.me\/ABDURAZACQ\?/);
 });
 
 test('Track opens the order of this phone, or asks for the code', async ({ page }) => {
@@ -178,8 +179,8 @@ test('Track opens the order of this phone, or asks for the code', async ({ page 
   await page.evaluate(() => { localStorage.removeItem('last_order_tracking'); localStorage.removeItem('order_codes'); });
   await page.goto('/track');
   await page.getByRole('button', { name: 'Find my order' }).click();
-  await expect(page.getByRole('alert')).toHaveText('The code has 6 numbers, such as FD-123456.');
-  await page.getByLabel('Type your order code').fill('123456');
+  await expect(page.getByRole('alert')).toHaveText('The code has 6 numbers.');
+  await page.getByLabel('Order code').fill('123456');
   await page.getByRole('button', { name: 'Find my order' }).click();
   await expect(title(page)).toHaveText('We got your order');
 });
@@ -194,7 +195,7 @@ test('an old code is explained and then forgotten', async ({ page }) => {
   await setup(page, { order: null, known: 'FD-111111' });
   await page.goto('/track');
   await expect(page.getByRole('alert')).toHaveText('We have no order FD-111111 for today.');
-  await expect(page.getByRole('link', { name: 'No order yet? Order food' })).toHaveAttribute('href', '/order');
+  await expect(page.getByRole('link', { name: 'Order food', exact: true })).toHaveAttribute('href', '/order');
   expect(await page.evaluate(() => localStorage.getItem('last_order_tracking'))).toBeNull();
 });
 

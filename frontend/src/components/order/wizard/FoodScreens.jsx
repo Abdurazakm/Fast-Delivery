@@ -16,6 +16,7 @@ import {
   FOOD_TYPE_LABELS,
   FOOD_TYPES,
   getCount,
+  getItemName,
   getItemsTotal,
   getItemUnitPrice,
   getLineTotal,
@@ -26,7 +27,7 @@ import { itemPhoto } from "../../../utils/foodPhotos";
 const describeUsual = (items) =>
   items
     .map((item) => {
-      const name = FOOD_TYPE_LABELS[item.foodType];
+      const name = getItemName(item);
       return Number(item.quantity) > 1 ? `${item.quantity} ${name}` : name;
     })
     .join(", ");
@@ -39,6 +40,7 @@ export function FoodScreen({
   onUsual,
   onOpen,
   onBasket,
+  isStaff,
   frame,
 }) {
   const usual = usualItems.filter((item) => isAvailable(item.foodType));
@@ -49,12 +51,18 @@ export function FoodScreen({
   return (
     <WizardScreen
       {...frame}
-      title={items.length > 0 ? "Add more food" : "What would you like?"}
+      title={
+        items.length > 0
+          ? "Add more food"
+          : isStaff
+            ? "Which food?"
+            : "What would you like?"
+      }
       bar={
         items.length > 0 && (
-          <button type="button" className="ow-main-button" onClick={onBasket}>
+          <button type="button" className="ui-main-button" onClick={onBasket}>
             <ShoppingBag aria-hidden="true" />
-            Back to your order · {getItemsTotal(items, pricing)} Birr
+            Back to {isStaff ? "the" : "your"} order · {getItemsTotal(items, pricing)} Birr
           </button>
         )
       }
@@ -65,15 +73,13 @@ export function FoodScreen({
           <span className="ow-usual-text">
             <b>Your usual</b>
             <span>
-              {usual.length === 1 && isSandwich(usual[0].foodType)
-                ? `${getSizeName(usual[0])} ${describeUsual(usual)}`
-                : describeUsual(usual)}
+              {describeUsual(usual)}
             </span>
             {usual.length === 1 && isSandwich(usual[0].foodType) && (
               <OptionTags item={usual[0]} />
             )}
             {usualSoldOut.length > 0 && (
-              <small>Sold out today: {[...new Set(usualSoldOut)].join(", ")}</small>
+              <small>Sold out: {[...new Set(usualSoldOut)].join(", ")}</small>
             )}
           </span>
           <b className="ow-usual-price">{getItemsTotal(usual, pricing)} Birr</b>
@@ -142,7 +148,7 @@ function SandwichOptions({ item, pricing, onChange }) {
             {topping.priceKey && (
               <span>+{Number(pricing?.[topping.priceKey]) || 0} Birr</span>
             )}
-            <i className="ow-switch" aria-hidden="true" />
+            <i className="ui-switch" aria-hidden="true" />
           </button>
         );
       })}
@@ -169,8 +175,8 @@ function FetiraOptions({ item, pricing, onChange }) {
   return (
     <div className="ow-answer">
       <b>
-        Eggs in it
-        <small>+{Number(pricing?.fetiraExtraEggPrice) || 0} Birr for one more</small>
+        Eggs
+        <small>+{Number(pricing?.fetiraExtraEggPrice) || 0} Birr per extra egg</small>
       </b>
       <Stepper
         name="egg"
@@ -194,7 +200,15 @@ const OPTIONS = {
 const COUNTED = { donut: " packs", fetira: " Fetira" };
 
 /** One food on one page: how it is made, how many, and Add. */
-export function ItemScreen({ item, isChange, pricing, onChange, onDone, frame }) {
+export function ItemScreen({
+  item,
+  isChange,
+  pricing,
+  onChange,
+  onDone,
+  isStaff,
+  frame,
+}) {
   const { foodType } = item;
   const name = FOOD_TYPE_LABELS[foodType];
   const Options = OPTIONS[foodType];
@@ -214,11 +228,11 @@ export function ItemScreen({ item, isChange, pricing, onChange, onDone, frame })
   return (
     <WizardScreen
       {...frame}
-      title={`Your ${name}`}
+      title={isStaff ? name : `Your ${name}`}
       bar={
         <>
           {isInBar && quantity}
-          <button type="button" className="ow-main-button" onClick={onDone}>
+          <button type="button" className="ui-main-button" onClick={onDone}>
             {isChange ? "Save" : "Add"} · {getLineTotal(item, pricing)} Birr
           </button>
         </>

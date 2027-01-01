@@ -6,6 +6,7 @@ import {
   isValidPhone,
   toLocalPhone,
 } from "../../../utils/customerDetails";
+import { DEFAULT_CUSTOMER_NAME } from "../../../utils/orderItems";
 
 const BLOCKS = Array.from({ length: 28 }, (_, i) => i + 1);
 
@@ -40,11 +41,11 @@ export function BlockScreen({ location, onPick, onOther, frame }) {
   );
 }
 
-export function PlaceScreen({ location, onSave, frame }) {
+export function PlaceScreen({ location, onSave, isStaff, frame }) {
   const [place, setPlace] = useState(getBlock(location) ? "" : location || "");
 
   return (
-    <WizardScreen {...frame} title="Where are you?">
+    <WizardScreen {...frame} title={isStaff ? "Which place?" : "Where are you?"}>
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -53,14 +54,14 @@ export function PlaceScreen({ location, onSave, frame }) {
       >
         <input
           data-first-focus
-          className="ow-input"
-          aria-label="Your place on campus"
+          className="ui-input"
+          aria-label={isStaff ? "Place on campus" : "Your place on campus"}
           placeholder="Library, office, gate"
           maxLength={80}
           value={place}
           onChange={(event) => setPlace(event.target.value)}
         />
-        <button type="submit" className="ow-main-button" disabled={!place.trim()}>
+        <button type="submit" className="ui-main-button" disabled={!place.trim()}>
           Next
         </button>
       </form>
@@ -72,7 +73,7 @@ export function PlaceScreen({ location, onSave, frame }) {
  * Uses the phone's own keyboard, which can suggest the customer's number. The
  * button is right under the number, because the keyboard covers the bottom.
  */
-export function PhoneScreen({ phone, onSave, frame }) {
+export function PhoneScreen({ phone, onSave, isStaff, frame }) {
   const [digits, setDigits] = useState(() => toLocalPhone(phone));
   const input = useRef(null);
   const cursor = useRef(null);
@@ -97,7 +98,7 @@ export function PhoneScreen({ phone, onSave, frame }) {
   const missing = 10 - digits.length;
 
   return (
-    <WizardScreen {...frame} title="Phone number">
+    <WizardScreen {...frame} title={isStaff ? "Customer's phone" : "Phone number"}>
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -110,10 +111,11 @@ export function PhoneScreen({ phone, onSave, frame }) {
           className="ow-number"
           type="tel"
           name="phone"
-          autoComplete="tel"
+          // Staff would only be offered their own number.
+          autoComplete={isStaff ? "off" : "tel"}
           aria-label="Phone number"
           aria-describedby="phone-hint"
-          placeholder="Your number"
+          placeholder={isStaff ? "Their number" : "Your number"}
           value={formatPhone(digits)}
           onChange={(event) => enter(event.target)}
           // Typing replaces a saved number, so nobody has to delete it first.
@@ -127,11 +129,41 @@ export function PhoneScreen({ phone, onSave, frame }) {
           {isWrongStart || !digits
             ? "Start with 09 or 07"
             : isComplete
-              ? "Type a new number to change it"
+              ? ""
               : `${missing} more number${missing > 1 ? "s" : ""}`}
         </p>
-        <button type="submit" className="ow-main-button" disabled={!isComplete}>
+        <button type="submit" className="ui-main-button" disabled={!isComplete}>
           {isComplete ? "Keep this number" : "Next"}
+        </button>
+      </form>
+    </WizardScreen>
+  );
+}
+
+/** Only staff see this. An order without a name gets the usual one. */
+export function NameScreen({ name, onSave, frame }) {
+  const [text, setText] = useState(name === DEFAULT_CUSTOMER_NAME ? "" : name || "");
+
+  return (
+    <WizardScreen {...frame} title="Customer's name">
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSave(text.trim());
+        }}
+      >
+        <input
+          data-first-focus
+          className="ui-input"
+          aria-label="Customer's name"
+          autoComplete="off"
+          placeholder={DEFAULT_CUSTOMER_NAME}
+          maxLength={80}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+        />
+        <button type="submit" className="ui-main-button">
+          Save
         </button>
       </form>
     </WizardScreen>

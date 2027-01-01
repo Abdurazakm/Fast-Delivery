@@ -47,3 +47,23 @@ export function getClosedReason(availability, now = new Date()) {
   const closing = getMinutes(cutoffTime);
   return closing !== null && minutes > closing ? "time" : null;
 }
+
+const WEEK = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+/** The reason of getClosedReason, as a title and at most one short line. */
+export function describeClosed(reason, availability) {
+  if (reason === "paused") {
+    return { title: "Closed for now", text: availability.tempCloseReason || "" };
+  }
+  if (reason === "day") {
+    const days = WEEK.filter((day) => availability.weeklyDays.includes(day));
+    return {
+      title: "Closed today",
+      text: days.length > 0 ? `Open ${days.join(", ")}` : "",
+    };
+  }
+  return {
+    title: "Closed for today",
+    text: `Ordering closes at ${formatTime(availability.cutoffTime)}`,
+  };
+}

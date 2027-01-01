@@ -151,6 +151,13 @@ export const getCount = (items, foodType) =>
 export const getItemsTotal = (items, pricing) =>
   items.reduce((sum, item) => sum + getLineTotal(item, pricing), 0);
 
+/** "Normal Ertib", "Special Wrap" or "Donut". */
+export function getItemName({ foodType, ertibType }) {
+  const name = FOOD_TYPE_LABELS[foodType] || "Ertib";
+  if (!isSandwich(foodType)) return name;
+  return `${ertibType === "special" ? "Special" : "Normal"} ${name}`;
+}
+
 /** Short words for the options, such as "Special, no spice". */
 export function describeOptions(item) {
   if (item.foodType === "fetira") {

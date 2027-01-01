@@ -21,7 +21,8 @@ import AdminAvailability from "./pages/admin/AdminAvailability";
 import Toast from "./pages/Toast";
 import { getSocket } from "./socket";
 import { initPushNotifications, linkDevice } from "./pushNotifications";
-import { getClosedReason } from "./utils/serviceHours";
+import { describeClosed, getClosedReason } from "./utils/serviceHours";
+import { SUPPORT_CALL } from "./utils/support";
 import { onMessageListener } from "./firebase";
 import {
   saveNotificationToCollection,
@@ -30,29 +31,19 @@ import {
 import InstallPwaBanner from "./components/InstallPwaBanner";
 import MobileBottomNav from "./components/MobileBottomNav";
 import PageLoader from "./components/PageLoader";
+import Dialog from "./components/Dialog";
 import ConnectionProblem from "./components/ConnectionProblem";
 
 
 /* ------------------ Modal ------------------ */
-function Modal({ title, message, onClose, closeLabel = "Back to Home" }) {
+function Modal({ title, message, onClose, closeLabel = "Back to home" }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div className="absolute inset-0 bg-black/40" onClick={onClose} />
-      <div className="relative bg-white rounded-xl shadow-lg p-6 max-w-md w-[90%] z-10">
-        <h3 className="text-xl font-semibold text-center mb-4">{title}</h3>
-        <div className="text-gray-700 text-center space-y-1 mb-6">
-          {message}
-        </div>
-        <div className="flex justify-center">
-          <button
-            onClick={onClose}
-            className="bg-amber-600 hover:bg-amber-700 transition text-white px-4 py-2 rounded-md"
-          >
-            {closeLabel}
-          </button>
-        </div>
-      </div>
-    </div>
+    <Dialog title={title} onClose={onClose}>
+      <div className="mt-2 mb-5">{message}</div>
+      <button type="button" onClick={onClose} className="ui-main-button">
+        {closeLabel}
+      </button>
+    </Dialog>
   );
 }
 
@@ -63,9 +54,7 @@ function ProtectedRoute({ children, user, loadingUser, availability, serverOffse
 
   if (loadingUser) {
     return (
-      <PageLoader
-        message="Checking order availability..."
-      />
+      <PageLoader message="Opening the menu…" />
     );
   }
   if (user?.role === "admin") return children;
@@ -87,36 +76,22 @@ function ProtectedRoute({ children, user, loadingUser, availability, serverOffse
   );
 
   if (closed && !(isEmployee && closed === "time")) {
-    const workingDay = closed === "time";
-
-    if (closed === "paused") {
-      return (
-        <Modal
-          title="⚠️ Service Temporarily Closed"
-          message={
-            availability.tempCloseReason || "We are temporarily closed."
-          }
-          onClose={() => navigate("/")}
-        />
-      );
-    }
-
+    const { title, text } = describeClosed(closed, availability);
     return (
       <Modal
-        title={
-          workingDay ? "⏰ Ordering Time is Over" : "⚠️ Service Unavailable"
-        }
+        title={title}
         message={
-          workingDay ? (
-            <>
-              <span>
-                You can call us directly if we’re still at the Ertib place.
-              </span>
-              <a href="tel:+251954724664">📞 +251954724664</a>
-            </>
-          ) : (
-            <span>We’re open only on selected days.</span>
-          )
+          <>
+            {text && <p>{text}</p>}
+            {closed === "time" && (
+              <a
+                href={SUPPORT_CALL}
+                className="inline-flex min-h-11 items-center font-bold underline underline-offset-4"
+              >
+                Call us
+              </a>
+            )}
+          </>
         }
         onClose={() => navigate("/")}
       />
@@ -136,17 +111,14 @@ function AdminOrEmployRoute({ children, user, loadingUser, userLoadFailed, onRet
 
   if (loadingUser) {
     return (
-      <PageLoader
-        message="Verifying staff permissions..."
-        subtext="Connecting to Fetan Staff portal"
-      />
+      <PageLoader message="Opening the dashboard…" />
     );
   }
   if (!user && userLoadFailed) return <ConnectionProblem onRetry={onRetryUser} />;
   if (!user || (role !== "admin" && !isStaff)) {
     return (
       <Modal
-        title="⛔ Access Denied"
+        title="Access denied"
         message="Only admin or employ accounts can access this page."
         onClose={() => navigate("/")}
       />
@@ -162,17 +134,14 @@ function AdminRoute({ children, user, loadingUser, userLoadFailed, onRetryUser }
 
   if (loadingUser) {
     return (
-      <PageLoader
-        message="Verifying admin permissions..."
-        subtext="Connecting to Fetan Admin portal"
-      />
+      <PageLoader message="Opening the settings…" />
     );
   }
   if (!user && userLoadFailed) return <ConnectionProblem onRetry={onRetryUser} />;
   if (!user || role !== "admin") {
     return (
       <Modal
-        title="⛔ Access Denied"
+        title="Access denied"
         message="Only administrators can access this page."
         onClose={() => navigate("/")}
       />
@@ -628,16 +597,14 @@ function App() {
                 el.scrollIntoView({ behavior: "smooth", block: "start" });
                 el.classList.add(
                   "ring-4",
-                  "ring-amber-400",
+                  "ring-main",
                   "ring-offset-4",
-                  "shadow-2xl",
                 );
                 setTimeout(() => {
                   el.classList.remove(
                     "ring-4",
-                    "ring-amber-400",
+                    "ring-main",
                     "ring-offset-4",
-                    "shadow-2xl",
                   );
                 }, 3000);
               }

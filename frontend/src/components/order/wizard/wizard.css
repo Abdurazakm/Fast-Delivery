@@ -1,22 +1,11 @@
-/* The customer's step-by-step order page.
-   Every button is orange, the colour of "Delivery" in the header, with white words:
-   the next step, the chosen answer and a switch that is on. What is not chosen is
-   white. */
-.order-page:has(.order-wizard) {
-  background: #faf5ee;
-}
+/* The step-by-step order page. Colours are in index.css, and the cards, buttons,
+   fields and dialogs of every page in ui.css.
+   Every button is orange with white words: the next step, the chosen answer and a
+   switch that is on. What is not chosen is white. */
 .order-wizard {
-  --ow-page: #faf5ee;
-  --ow-ink: #2b1408;
-  --ow-orange: var(--color-amber-600); /* "Delivery" in the header */
-  --ow-soft: #ffefd6;
-  --ow-line: #f0e6da;
-  --ow-muted: #725b4a;
-  --ow-shadow: 0 1px 2px #2b14081a, 0 10px 24px -14px #2b140859;
   max-width: 40rem;
   margin-inline: auto;
   padding: 0.5rem 1rem 11rem;
-  color: var(--ow-ink);
 }
 .order-wizard button {
   cursor: pointer;
@@ -95,7 +84,7 @@
   width: 2.75rem;
   border-radius: 50%;
   background: #fff;
-  box-shadow: var(--ow-shadow);
+  box-shadow: var(--shadow-card);
 }
 .ow-message {
   display: flex;
@@ -103,9 +92,9 @@
   gap: 0.6rem;
   margin-bottom: 0.75rem;
   padding: 0.25rem 0.25rem 0.25rem 0.9rem;
-  border: 2px solid var(--ow-orange);
+  border: 2px solid var(--color-main);
   border-radius: 18px;
-  background: #fffaf0;
+  background: #fff;
   font-size: 0.95rem;
 }
 .ow-message svg {
@@ -131,41 +120,8 @@
   z-index: 20;
   margin-top: 1rem;
   padding: 0.75rem 0;
-  background: var(--ow-page);
-  box-shadow: 0 -0.75rem 0.75rem var(--ow-page);
-}
-.order-wizard .ow-main-button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.6rem;
-  width: 100%;
-  min-height: 3.75rem;
-  padding: 0.5rem 1rem;
-  border-radius: 20px;
-  background: var(--ow-orange);
-  box-shadow: 0 12px 22px -12px var(--ow-orange);
-  color: #fff;
-  font-size: 1.2rem;
-  font-weight: 800;
-  letter-spacing: -0.01em;
-  text-align: center;
-}
-/* Only with a mouse: on a phone the last tapped button would keep this shade. */
-@media (hover: hover) {
-  .order-wizard .ow-main-button:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--ow-orange) 93%, #000);
-  }
-}
-.order-wizard .ow-main-button:disabled {
-  background: var(--ow-line);
-  box-shadow: none;
-  color: var(--ow-muted);
-}
-.ow-card {
-  border-radius: 24px;
-  background: #fff;
-  box-shadow: var(--ow-shadow);
+  background: var(--color-page);
+  box-shadow: 0 -0.75rem 0.75rem var(--color-page);
 }
 
 /* Food */
@@ -178,8 +134,8 @@
   margin-bottom: 0.85rem;
   padding: 0.5rem 0.9rem 0.5rem 0.5rem;
   border-radius: 24px;
-  background: var(--ow-orange);
-  box-shadow: var(--ow-shadow);
+  background: var(--color-main);
+  box-shadow: var(--shadow-card);
   color: #fff;
   text-align: left;
 }
@@ -220,11 +176,11 @@
   gap: clamp(0.5rem, 3vw, 0.9rem);
   width: 100%;
   min-height: clamp(3.3rem, 9.6svh, 5.75rem);
-  margin-bottom: 0.5rem;
+  margin-bottom: 1rem;
   padding: 0.5rem clamp(0.8rem, 4.5vw, 1.1rem);
   border-radius: 24px;
   background: #fff;
-  box-shadow: var(--ow-shadow);
+  box-shadow: var(--shadow-card);
   text-align: left;
 }
 .ow-answer b {
@@ -237,7 +193,7 @@
 }
 .ow-answer small {
   display: block;
-  color: var(--ow-muted);
+  color: var(--color-muted);
   font-size: 0.95rem;
   font-weight: 500;
   letter-spacing: 0;
@@ -249,48 +205,20 @@
   height: 2.3rem;
   padding: 0.55rem;
   border-radius: 50%;
-  background: var(--ow-soft);
+  background: var(--color-soft);
 }
 
 /* The five toppings share the room between the sizes and the bar, so none hides
    on a small phone. */
 .order-wizard .ow-topping {
   min-height: clamp(2.75rem, calc((100svh - 23.4rem) / 5), 5rem);
-  margin-bottom: clamp(0.35rem, 1svh, 0.5rem);
+  /* Further apart where the phone is tall enough for all five. */
+  margin-bottom: clamp(0.35rem, calc(2.4svh - 0.5rem), 0.75rem);
   padding-block: 0.25rem;
 }
 .ow-topping > span {
   font-weight: 600;
 }
-.ow-switch {
-  position: relative;
-  flex: none;
-  width: 3.6rem;
-  height: 2.1rem;
-  border-radius: 2rem;
-  background: #8f8177;
-  transition: background-color 0.2s;
-}
-.ow-switch::after {
-  content: "";
-  position: absolute;
-  top: 0.2rem;
-  left: 0.2rem;
-  width: 1.7rem;
-  height: 1.7rem;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 3px #2b140866;
-  transition: transform 0.2s cubic-bezier(0.3, 1.4, 0.6, 1);
-}
-/* Only the switch shows on and off, the card stays the same. */
-[aria-checked="true"] .ow-switch {
-  background: var(--ow-orange);
-}
-[aria-checked="true"] .ow-switch::after {
-  transform: translateX(1.5rem);
-}
-
 .ow-pair {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -303,12 +231,12 @@
   padding: 0.35rem 0.5rem;
   border-radius: 24px;
   background: #fff;
-  box-shadow: var(--ow-shadow);
+  box-shadow: var(--shadow-card);
   font-weight: 600;
   line-height: 1.2;
 }
 .order-wizard .ow-pair [aria-pressed="true"] {
-  background: var(--ow-orange);
+  background: var(--color-main);
   color: #fff;
 }
 .ow-pair b {
@@ -330,7 +258,7 @@
   height: 1.35rem;
   padding: 0.25rem;
   border-radius: 50%;
-  background: var(--ow-ink);
+  background: var(--color-ink);
   color: #fff;
   stroke-width: 4;
 }
@@ -342,7 +270,7 @@
   flex: none;
   padding: 0.2rem;
   border-radius: 4rem;
-  background: var(--ow-page);
+  background: var(--color-page);
 }
 .ow-stepper button {
   display: grid;
@@ -355,7 +283,7 @@
   touch-action: manipulation;
 }
 .order-wizard .ow-stepper button:last-child {
-  background: var(--ow-orange);
+  background: var(--color-main);
   color: #fff;
 }
 .order-wizard .ow-stepper button:disabled {
@@ -365,7 +293,7 @@
 }
 /* − turns into the bin at 1. It waits a moment, so quick taps on − stop there. */
 .ow-stepper .is-remove {
-  color: #b3261e;
+  color: var(--color-bad);
   animation: ow-hold 0.7s;
 }
 .ow-stepper svg {
@@ -419,7 +347,7 @@
   padding: clamp(1.25rem, 5svh, 2.5rem) 0.75rem;
   border-radius: 32px;
   background: #fff;
-  box-shadow: var(--ow-shadow);
+  box-shadow: var(--shadow-card);
 }
 .ow-quantity.is-big > b {
   font-size: 1.5rem;
@@ -453,8 +381,8 @@
 .ow-tag {
   padding: 0.15rem 0.5rem;
   border-radius: 1rem;
-  background: var(--ow-soft);
-  color: var(--ow-ink);
+  background: var(--color-soft);
+  color: var(--color-ink);
   font-size: 0.8rem;
   font-weight: 700;
   line-height: 1.35;
@@ -470,7 +398,7 @@
   min-height: clamp(2.85rem, 8.4svh, 3.5rem);
   border-radius: 18px;
   background: #fff;
-  box-shadow: var(--ow-shadow);
+  box-shadow: var(--shadow-card);
   font-size: 1.25rem;
   font-weight: 800;
 }
@@ -480,19 +408,11 @@
 }
 .order-wizard .ow-blocks button:active,
 .order-wizard .ow-blocks .is-current {
-  background: var(--ow-orange);
+  background: var(--color-main);
   color: #fff;
 }
-.ow-input {
-  width: 100%;
-  height: 3.75rem;
+.order-wizard .ui-input {
   margin: 0.5rem 0 0.75rem;
-  padding: 0 1.1rem;
-  border: 2px solid var(--ow-ink);
-  border-radius: 20px;
-  background: #fff;
-  font-size: 1.15rem;
-  font-weight: 600;
 }
 .ow-number {
   display: block;
@@ -502,44 +422,52 @@
   border: 0;
   border-radius: 24px;
   background: #fff;
-  box-shadow: var(--ow-shadow);
+  box-shadow: var(--shadow-card);
   font-size: 2.1rem;
   font-weight: 800;
   letter-spacing: -0.01em;
   text-align: center;
   font-variant-numeric: tabular-nums;
   outline: 0;
-  caret-color: var(--ow-orange);
+  caret-color: var(--color-main);
 }
 .ow-number:focus-visible {
-  box-shadow: 0 0 0 3px var(--ow-orange);
+  box-shadow: 0 0 0 3px var(--color-main);
 }
-.ow-input::placeholder,
 .ow-number::placeholder {
-  color: #857061;
+  color: var(--color-muted);
   font-weight: 500;
   opacity: 1;
 }
 .ow-hint {
   margin: 0.25rem 0 0.9rem;
-  color: var(--ow-muted);
+  color: var(--color-muted);
   font-size: 1rem;
   font-weight: 600;
   text-align: center;
 }
 .ow-hint.is-wrong {
-  color: #b91c1c;
+  color: var(--color-bad);
   font-weight: 700;
 }
 .ow-note {
   margin-bottom: 0.75rem;
   padding: 0.7rem 1.1rem;
   border-radius: 18px;
-  background: #e2f2d6;
+  background: var(--color-good-soft);
   font-weight: 700;
 }
 
-/* Your order */
+/* Your order: the same gap between all parts, wider on a taller phone. */
+.ow-check {
+  --gap: clamp(1rem, 3svh, 1.5rem);
+  display: grid;
+  gap: var(--gap);
+  padding-bottom: var(--gap);
+}
+.order-wizard .ow-check > [class] {
+  margin: 0;
+}
 .ow-row {
   position: relative;
 }
@@ -564,7 +492,7 @@
   margin-top: 0.85rem;
 }
 .ow-row + .ow-row {
-  border-top: 1px solid var(--ow-line);
+  border-top: 1px solid var(--color-line);
 }
 .ow-row-item {
   display: flex;
@@ -599,12 +527,12 @@
   letter-spacing: -0.01em;
 }
 .ow-row-item small {
-  color: var(--ow-muted);
+  color: var(--color-muted);
   font-size: 0.9rem;
   font-weight: 600;
 }
 .ow-row-item em {
-  color: #b91c1c;
+  color: var(--color-bad);
   font-size: 0.9rem;
   font-style: normal;
   font-weight: 700;
@@ -622,7 +550,7 @@
   /* Lower on a small phone, so the ways to pay stay in view. */
   min-height: clamp(3rem, 8svh, 3.75rem);
   margin: clamp(0.55rem, 1.7svh, 0.85rem) 0;
-  border: 2px dashed var(--ow-orange);
+  border: 2px dashed var(--color-main);
   border-radius: 24px;
   background: none;
   font-size: 1.1rem;
@@ -634,7 +562,7 @@
   height: 1.9rem;
   padding: 0.35rem;
   border-radius: 50%;
-  background: var(--ow-soft);
+  background: var(--color-soft);
   stroke-width: 3.5;
 }
 .ow-details button {
@@ -647,16 +575,7 @@
   text-align: left;
 }
 .ow-details button + button {
-  border-top: 1px solid var(--ow-line);
-}
-.ow-details + ul {
-  margin-top: 0.6rem;
-}
-.ow-details small {
-  display: block;
-  color: var(--ow-muted);
-  font-size: 0.85rem;
-  font-weight: 600;
+  border-top: 1px solid var(--color-line);
 }
 .ow-details em {
   display: block;
@@ -679,8 +598,8 @@
   height: 2.1rem;
   margin-left: auto;
   border-radius: 50%;
-  box-shadow: inset 0 0 0 1.5px var(--ow-orange);
-  color: var(--ow-orange);
+  box-shadow: inset 0 0 0 1.5px var(--color-main);
+  color: var(--color-main);
 }
 .ow-edit svg {
   width: 1.05rem;
@@ -701,54 +620,54 @@
   height: 0.95rem;
 }
 .ow-add + .ow-pair b {
-  font-size: clamp(0.9rem, 4.6vw, 1.05rem);
+  font-size: 1.1rem;
 }
-.ow-add + .ow-pair small {
-  font-size: 0.9rem;
-}
-.ow-dialog {
-  /* Stays in the middle of the screen, also when the page is scrolled. */
-  position: fixed;
-  inset: 0;
-  height: fit-content;
-  width: min(24rem, calc(100vw - 2rem));
-  margin: auto;
-  padding: 1.5rem;
-  border-radius: 32px;
-  background: #fff;
-  color: var(--ow-ink);
-}
-.ow-dialog::backdrop {
-  background: rgb(43 20 8 / 60%);
-}
-.ow-dialog h2 {
-  padding-right: 2.75rem;
-  font-size: 1.5rem;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  line-height: 1.15;
-}
-.ow-dialog p {
-  margin: 0.5rem 0 1.1rem;
-}
-.ow-dialog .ow-dialog-close {
-  position: absolute;
-  top: 1rem;
-  right: 1rem;
-  display: grid;
-  place-items: center;
-  width: 2.75rem;
-}
-.ow-second-button {
-  display: grid;
-  place-items: center;
-  width: 100%;
+/* One word each, so the cards are only as tall as a thumb needs. */
+.order-wizard .ow-add + .ow-pair button {
   min-height: 3rem;
-  margin-top: 0.5rem;
+  padding-block: 0;
+  border-radius: 18px;
+}
+
+/* Staff: after an order is placed */
+.ow-placed {
+  display: grid;
+  gap: 0.15rem;
+  margin: 0.75rem 0 1rem;
+  font-weight: 600;
+}
+.ow-placed b {
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+.ow-small-buttons {
+  display: flex;
+  gap: 0.5rem;
+  margin-block: 1rem;
+}
+.ow-small-buttons > .ui-button {
+  /* "Telegram" is longer than the others. */
+  flex: 1 1 auto;
+  padding-inline: 0.5rem;
+}
+.ow-links {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+.ow-links a {
+  display: grid;
+  place-items: center;
+  min-height: 2.75rem;
+  color: var(--color-muted);
   font-weight: 700;
 }
 
 @media (max-width: 379px) {
+  .ow-small-buttons svg {
+    display: none;
+  }
   .ow-row-item {
     gap: 0.55rem;
   }
@@ -797,7 +716,7 @@
     padding-inline: 1rem;
     /* Room for the tick on the corner of the first answer. */
     margin-bottom: clamp(0.5rem, 1.6svh, 1rem);
-    background: var(--ow-page);
+    background: var(--color-page);
   }
   .is-ordering .ow-bar {
     padding-bottom: calc(0.8rem + env(safe-area-inset-bottom, 0px));
@@ -853,7 +772,7 @@
     width: 2.75rem;
     height: 2.75rem;
   }
-  .order-wizard .ow-bar .ow-main-button {
+  .ow-bar .ui-main-button {
     flex: 1;
     width: auto;
     min-height: 3.25rem;

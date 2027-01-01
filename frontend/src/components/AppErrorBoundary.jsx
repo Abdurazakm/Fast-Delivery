@@ -8,7 +8,7 @@ const buttonStyle = {
   margin: "0 6px",
   padding: "12px 20px",
   border: 0,
-  borderRadius: 12,
+  borderRadius: 16,
   font: "inherit",
   fontWeight: 700,
   textDecoration: "none",
@@ -37,14 +37,14 @@ export default class AppErrorBoundary extends Component {
           padding: 24,
           textAlign: "center",
           fontFamily: "system-ui, sans-serif",
-          color: "#0f172a",
-          background: "#fff",
+          color: "#2b1408",
+          background: "#faf5ee",
         }}
       >
         <h1 style={{ fontSize: 20, fontWeight: 800, margin: "0 0 8px" }}>
           Something went wrong
         </h1>
-        <p style={{ margin: "0 0 20px", color: "#475569", maxWidth: 320 }}>
+        <p style={{ margin: "0 0 20px", color: "#725b4a", maxWidth: 320 }}>
           This page stopped working. Reload it, or go back to the home page.
         </p>
         <div>
@@ -55,7 +55,7 @@ export default class AppErrorBoundary extends Component {
           >
             Reload
           </button>
-          <a href="/" style={{ ...buttonStyle, background: "#fef3c7", color: "#92400e" }}>
+          <a href="/" style={{ ...buttonStyle, background: "#ffefd6", color: "#2b1408" }}>
             Home page
           </a>
         </div>

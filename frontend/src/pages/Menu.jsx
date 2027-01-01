@@ -1,11 +1,17 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { X, ExternalLink } from "lucide-react";
 import API from "../api";
 import Toast from "./Toast";
 import { getSocket } from "../socket";
 import NotificationBell from "../components/NotificationBell";
+import Footer from "../components/Footer";
 import Navbar from "../components/Navbar";
+import OpenBadge from "../components/OpenBadge";
+import {
+  describeClosed,
+  formatTime,
+  getClosedReason,
+} from "../utils/serviceHours";
 import FoodCard from "../components/FoodCard";
 import { usePricing } from "../utils/usePricing";
 import {
@@ -46,93 +52,19 @@ export default function Menu({ user: propUser, availability: propAvailability, s
       .catch(() => setUser(null));
   }, [propUser]);
 
-  const formatCutoffTime = (hour, minute) => {
-    const h12 = hour % 12 || 12;
-    const ampm = hour >= 12 ? "PM" : "AM";
-    const paddedMin = minute.toString().padStart(2, "0");
-    return `${h12}:${paddedMin} ${ampm}`;
-  };
-
-  const dayMap = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
-
-  const getEATNowParts = (referenceDate = new Date()) => {
-    const formatter = new Intl.DateTimeFormat("en-US", {
-      timeZone: "Africa/Addis_Ababa",
-      weekday: "short",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-      hourCycle: "h23",
-    });
-
-    const parts = formatter.formatToParts(referenceDate);
-
-    return {
-      dayStr: parts.find((p) => p.type === "weekday")?.value,
-      hour: Number(parts.find((p) => p.type === "hour")?.value ?? 0),
-      minute: Number(parts.find((p) => p.type === "minute")?.value ?? 0),
-    };
-  };
-
-  const applyAvailabilityState = (availabilityData) => {
-    if (!availabilityData) {
-      setServiceAvailable(true);
-      setMessage(null);
-      return;
+  const applyAvailabilityState = (latest) => {
+    const reason = getClosedReason(latest, new Date(Date.now() + serverOffsetMs));
+    setServiceAvailable(!reason);
+    if (reason) {
+      const { title, text } = describeClosed(reason, latest);
+      setMessage(text ? `${title} • ${text}` : title);
     }
-
-    const { weeklyDays, cutoffTime, isTemporarilyClosed, tempCloseReason } = availabilityData;
-
+    if (!latest) return;
     setItemAvailability({
       ...DEFAULT_ITEM_AVAILABILITY,
-      ...(availabilityData.itemAvailability || {}),
+      ...(latest.itemAvailability || {}),
     });
-
-    const now = new Date(Date.now() + serverOffsetMs);
-    const nowEAT = getEATNowParts(now);
-
-    const withinDays = weeklyDays?.includes(nowEAT.dayStr);
-    const [cutHour, cutMinute] = (cutoffTime || "18:00").split(":").map(Number);
-
-    const beforeCutoff =
-      nowEAT.hour < cutHour ||
-      (nowEAT.hour === cutHour && nowEAT.minute <= cutMinute);
-
-    const cutoffFormatted = formatCutoffTime(cutHour, cutMinute);
-    setFormattedCutoff(cutoffFormatted);
-
-    const weekOrder = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-    const sortedDays = [...(weeklyDays || [])].sort(
-      (a, b) => weekOrder.indexOf(a) - weekOrder.indexOf(b),
-    );
-
-    if (isTemporarilyClosed) {
-      setServiceAvailable(false);
-      setMessage(
-        <span>
-          ⚠️ Service temporarily closed.{" "}
-          {tempCloseReason || "Please check back later."}
-        </span>,
-      );
-    } else if (!withinDays) {
-      setServiceAvailable(false);
-      setMessage(
-        <span>
-          ⚠️ Our service is not available today. We operate on:{" "}
-          <strong>{sortedDays.join(", ")}</strong>.
-        </span>,
-      );
-    } else if (!beforeCutoff) {
-      setServiceAvailable(false);
-      setMessage(
-        <span>
-          ⏰ Closed for today. Orders stop at {cutoffFormatted}.
-        </span>,
-      );
-    } else {
-      setServiceAvailable(true);
-      setMessage(null);
-    }
+    setFormattedCutoff(formatTime(latest.cutoffTime));
   };
 
   useEffect(() => {
@@ -142,7 +74,6 @@ export default function Menu({ user: propUser, availability: propAvailability, s
         applyAvailabilityState(res.data);
       } catch {
         setServiceAvailable(true);
-        setMessage(null);
       }
     };
 
@@ -170,23 +101,14 @@ export default function Menu({ user: propUser, availability: propAvailability, s
   const handleOrderClick = (foodId) => {
     if (itemAvailability[foodId] === false && user?.role !== "admin") {
       setToast({
-        message: `⚠️ ${FOOD_TYPE_LABELS[foodId] || "This item"} is currently sold out.`,
+        message: `${FOOD_TYPE_LABELS[foodId] || "This food"} is sold out.`,
         type: "error",
       });
       return;
     }
 
     if (!serviceAvailable && user?.role !== "admin") {
-      let warningMessage =
-        "⚠️ Ordering is currently not available. Please check the schedule.";
-      if (message) {
-        warningMessage = message.props ? message.props.children : message;
-      }
-
-      setToast({
-        message: warningMessage,
-        type: "error",
-      });
+      setToast({ message, type: "error" });
       return;
     }
 
@@ -200,8 +122,7 @@ export default function Menu({ user: propUser, availability: propAvailability, s
   };
 
   return (
-    <div className="min-h-screen bg-gray-50/70 text-gray-900 flex flex-col justify-between selection:bg-amber-100 selection:text-amber-900">
-      {/* Toast Notification */}
+    <div className="ui-page">
       {toast && (
         <Toast
           message={toast.message}
@@ -210,52 +131,16 @@ export default function Menu({ user: propUser, availability: propAvailability, s
         />
       )}
 
-      {/* Responsive Top Navbar */}
       <Navbar user={user} />
 
-      {/* Main Content Area */}
-      <main className="flex-1 w-full max-w-5xl mx-auto px-4 pt-4 sm:pt-8 pb-28 sm:pb-16 space-y-6 sm:space-y-8">
-        {/* Service Warning Banner (if closed) */}
-        {user?.role !== "admin" && !serviceAvailable && message && (
-          <div className="p-3.5 sm:p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs sm:text-sm flex items-start justify-between gap-3 shadow-xs">
-            <div className="flex items-start gap-2.5">
-              <span className="text-lg">⏰</span>
-              <div>{message}</div>
-            </div>
-            <button
-              onClick={() => setMessage(null)}
-              className="text-amber-700 hover:text-amber-900 p-1"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        )}
-
-        {/* Page Hero / Heading */}
-        <section className="text-center max-w-2xl mx-auto space-y-3 px-1">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-gray-300 text-xs sm:text-sm shadow-xs max-w-full">
-            <span
-              className={`w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full shrink-0 ${
-                serviceAvailable
-                  ? "bg-emerald-500 animate-pulse"
-                  : "bg-amber-500"
-              }`}
-            />
-            {serviceAvailable ? (
-              <span className="font-bold text-gray-800 text-[11px] sm:text-sm truncate">
-                Open now • Order before{" "}
-                <strong className="text-amber-800 font-extrabold">
-                  {formattedCutoff || "6:00 PM"}
-                </strong>
-              </span>
-            ) : (
-              <span className="font-bold text-gray-700 text-[11px] sm:text-sm truncate">
-                Ordering Currently Closed
-              </span>
-            )}
-          </div>
-
-          <h1 className="text-2xl sm:text-4xl font-black text-gray-950 tracking-tight">
+      <main className="flex-1 w-full max-w-5xl mx-auto px-4 pt-4 sm:pt-8 pb-8 sm:pb-16 space-y-4">
+        <section className="text-center space-y-4">
+          <OpenBadge
+            isOpen={serviceAvailable}
+            until={formattedCutoff}
+            reason={message}
+          />
+          <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight">
             Today's menu
           </h1>
         </section>
@@ -278,23 +163,7 @@ export default function Menu({ user: propUser, availability: propAvailability, s
         </section>
       </main>
 
-      {/* Footer */}
-      <footer className="border-t border-gray-200/80 bg-white pt-6 pb-24 sm:pb-6 text-center text-xs text-gray-500">
-        <div className="max-w-5xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <p>
-            © {new Date().getFullYear()} Fetan Delivery Service — Exclusively for AASTU Students.
-          </p>
-          <a
-            href="https://abdurazak.dev/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="min-h-10 text-gray-600 hover:text-amber-700 font-medium transition flex items-center gap-1"
-          >
-            <span>Developed by Abdurazak</span>
-            <ExternalLink className="w-3 h-3" />
-          </a>
-        </div>
-      </footer>
+      <Footer />
     </div>
   );
 }

@@ -4,7 +4,7 @@ import { Check } from "lucide-react";
 export default function Pair({ name, answers }) {
   return (
     <div className="ow-pair" role="group" aria-label={name}>
-      {answers.map(({ label, details, isChosen, onPick }) => (
+      {answers.map(({ label, details = [], isChosen, onPick }) => (
         <button
           key={label}
           type="button"
