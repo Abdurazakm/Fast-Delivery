@@ -1,16 +1,18 @@
-import { ShoppingBag } from "lucide-react";
+import { Check, Plus, ShoppingBag } from "lucide-react";
 import FoodCard from "../../FoodCard";
 import WizardScreen from "./WizardScreen";
 import OptionTags from "./OptionTags";
 import Pair from "./Pair";
 import Stepper from "./Stepper";
 import {
+  describeItem,
   getSizeName,
   hasTopping,
   TOPPINGS,
   toggleTopping,
 } from "./choices";
 import {
+  addToItems,
   buildDefaultItem,
   FETIRA_DEFAULT_EGGS,
   FOOD_TYPE_LABELS,
@@ -19,7 +21,6 @@ import {
   getItemName,
   getItemsTotal,
   getItemUnitPrice,
-  getLineTotal,
   isSandwich,
 } from "../../../utils/orderItems";
 import { itemPhoto } from "../../../utils/foodPhotos";
@@ -132,16 +133,14 @@ function SandwichOptions({ item, pricing, onChange }) {
           isChosen: getSizeName(item) === getSizeName({ ertibType }),
         }))}
       />
-      {TOPPINGS.map((topping) => {
-        const isOn = hasTopping(item, topping);
-        return (
+      <div className="ui-card ow-toppings">
+        {TOPPINGS.map((topping) => (
           <button
             key={topping.field}
             type="button"
             role="switch"
-            aria-checked={isOn}
+            aria-checked={hasTopping(item, topping)}
             aria-label={topping.label}
-            className="ow-answer ow-topping"
             onClick={() => onChange(toggleTopping(item, topping))}
           >
             <b>{topping.label}</b>
@@ -150,8 +149,8 @@ function SandwichOptions({ item, pricing, onChange }) {
             )}
             <i className="ui-switch" aria-hidden="true" />
           </button>
-        );
-      })}
+        ))}
+      </div>
     </>
   );
 }
@@ -199,12 +198,53 @@ const OPTIONS = {
 // What is counted, where "How many?" alone could mean the eggs or the donuts.
 const COUNTED = { donut: " packs", fetira: " Fetira" };
 
-/** One food on one page: how it is made, how many, and Add. */
+const ORDINALS = new Intl.PluralRules("en", { type: "ordinal" });
+const ENDINGS = { one: "st", two: "nd", few: "rd", other: "th" };
+const getOrdinal = (number) => `${number}${ENDINGS[ORDINALS.select(number)]}`;
+
+/** What was chosen before this one, a sentence each, the newest on top. */
+function MadeList({ items }) {
+  return (
+    <section className="ow-made">
+      <h2 id="ow-made">
+        Chosen preferences
+        <Check aria-hidden="true" />
+      </h2>
+      <ul aria-labelledby="ow-made">
+        {items
+          .reduce((rows, item) => addToItems(rows, item), [])
+          .reverse()
+          .map(describeItem)
+          .map(({ count, name, inside, without }) => (
+            <li key={name + inside + without}>
+              <i>{count}</i>{" "}
+              <span>
+                <b>{name}</b>
+                {inside && ` ${inside}`}
+                {without && (
+                  <>
+                    , <strong>{without}</strong>
+                  </>
+                )}
+              </span>
+            </li>
+          ))}
+      </ul>
+    </section>
+  );
+}
+
+/**
+ * One food on one page: how it is made, how many, and Add. Another one, made
+ * differently, gets a page just like it; `kept` are the ones made before it.
+ */
 export function ItemScreen({
   item,
+  kept = [],
   isChange,
   pricing,
   onChange,
+  onAnother,
   onDone,
   isStaff,
   frame,
@@ -212,15 +252,29 @@ export function ItemScreen({
   const { foodType } = item;
   const name = FOOD_TYPE_LABELS[foodType];
   const Options = OPTIONS[foodType];
+  const count = Number(item.quantity) || 1;
+  const keptCount = getCount(kept, foodType);
+  const isAnother = keptCount > 0;
+  const noun = foodType === "donut" ? "Donut pack" : name;
+  const title = isAnother ? `${getOrdinal(keptCount + 1)} ${noun}` : name;
+  const total = getItemsTotal([...kept, item], pricing);
+  const verb = isChange ? "Save" : "Add";
   // The toppings fill the page, so there the number sits beside the button.
   const isInBar = isSandwich(foodType);
-  const quantity = (
+  // Someone changing one food came for that, and not for another.
+  const another = Options && (count > 1 || !isChange || isAnother) && (
+    <button type="button" className="ow-another" onClick={onAnother}>
+      <Plus aria-hidden="true" />
+      {count > 1 ? "Make one different" : `Add a different ${noun} too`}
+    </button>
+  );
+  const quantity = !isAnother && (
     <div className={`ow-quantity ${isInBar ? "" : "is-big"}`}>
       <b>How many{COUNTED[foodType]}?</b>
       <Stepper
         name={name}
-        count={Number(item.quantity) || 1}
-        onChange={(count) => onChange({ ...item, quantity: count })}
+        count={count}
+        onChange={(next) => onChange({ ...item, quantity: next })}
       />
     </div>
   );
@@ -228,18 +282,21 @@ export function ItemScreen({
   return (
     <WizardScreen
       {...frame}
-      title={isStaff ? name : `Your ${name}`}
+      title={isStaff ? title : `Your ${title}`}
       bar={
         <>
           {isInBar && quantity}
           <button type="button" className="ui-main-button" onClick={onDone}>
-            {isChange ? "Save" : "Add"} · {getLineTotal(item, pricing)} Birr
+            {verb}
+            {isAnother && (keptCount === 1 ? " both" : ` all ${keptCount + 1}`)} · {total} Birr
           </button>
         </>
       }
     >
       {Options && <Options item={item} pricing={pricing} onChange={onChange} />}
       {!isInBar && quantity}
+      {another}
+      {isAnother && <MadeList items={kept} />}
     </WizardScreen>
   );
 }

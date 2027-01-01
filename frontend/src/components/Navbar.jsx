@@ -1,7 +1,6 @@
 import { Link, useLocation } from "react-router-dom";
 import {
   Home,
-  Utensils,
   ShoppingBag,
   Bike,
   ClipboardList,
@@ -12,7 +11,6 @@ import Logo from "./Logo";
 
 const LINKS = [
   { name: "Home", path: "/", icon: Home },
-  { name: "Menu", path: "/menu", icon: Utensils },
   { name: "Order", path: "/order", icon: ShoppingBag },
   { name: "Track", path: "/track", icon: Bike },
 ];

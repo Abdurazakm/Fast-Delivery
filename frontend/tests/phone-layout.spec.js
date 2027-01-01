@@ -132,7 +132,7 @@ test("the order check says where, then what, then how to pay, all in view", asyn
   await setup(page, { basket: [item] });
   await page.goto("/order");
   await page.getByRole("button", { name: /^Back to your order/ }).click();
-  const parts = [/^Block 14/, /0911 234 567/, /^Change Ertib/, "Add more food", /^Cash/, /^Order ·/];
+  const parts = [/^Block 14/, /0911 234 567/, /^Change Ertib/, "Add Ertib", /^Cash/, /^Order ·/];
   // Tried again until the page has glided into place.
   await expect(async () => {
     const boxes = [];
@@ -150,6 +150,38 @@ test("the order check says where, then what, then how to pay, all in view", asyn
   expect(gaps).toHaveLength(3);
   expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThanOrEqual(1);
   expect(Math.min(...gaps)).toBeGreaterThanOrEqual(16);
+});
+
+test("the top of the home page says until when to order, and follows the clock", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.clock.install({ time: new Date("2026-11-02T13:00:00Z") });
+  await setup(page);
+  await page.route("**/api/server-time", async (route) =>
+    route.fulfill({ json: { serverTime: await page.evaluate(() => new Date().toISOString()) } }));
+  await page.goto("/menu"); // An old link. The home page has all the food.
+  await expect(page).toHaveURL(/:\d+\/$/);
+  await expect(page.getByRole("heading", { level: 1, name: /^Leyla Fast Food or 3H/ })).toBeVisible();
+  await expect(page.locator(".open-card-status")).toHaveText("OpenOrder before 6:00 PM");
+  // One line, and two rows of food are still in view above the menu.
+  const status = page.locator(".open-card-status");
+  expect((await status.boundingBox()).height).toBeLessThan(52);
+  const nav = await page.getByRole("navigation", { name: "Mobile Navigation" }).boundingBox();
+  const fetira = await page.getByRole("button", { name: /^Fetira/ }).getByText("Fetira").boundingBox();
+  expect(fetira.y + fetira.height).toBeLessThan(nav.y);
+
+  await page.clock.fastForward("01:35:00");
+  await expect(status).toHaveText("25 min leftOrder before 6:00 PM");
+  expect((await status.boundingBox()).height).toBeLessThan(52);
+  await page.clock.fastForward("00:26:00");
+  await expect(status).toHaveText("Closed for todayOrdering closes at 6:00 PM");
+});
+
+test("a computer shows Home, Order and Track at the top, and no Menu", async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 720 });
+  await setup(page);
+  await page.goto("/");
+  const nav = page.getByRole("navigation", { name: "Desktop Navigation" });
+  await expect(nav.getByRole("link")).toHaveText(["Home", "Order", "Track"]);
 });
 
 test("a phone held sideways leaves room for the questions", async ({ page }) => {

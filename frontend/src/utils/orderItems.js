@@ -1,7 +1,7 @@
 // Everything the order screens share about the food itself: names, options,
 // prices and photos.
 export const DEFAULT_CUSTOMER_NAME = "AASTU Student";
-export const FETIRA_DEFAULT_EGGS = 3;
+export const FETIRA_DEFAULT_EGGS = 2;
 
 export const FOOD_TYPE_LABELS = {
   ertib: "Ertib",
@@ -66,7 +66,7 @@ export function toItem(item) {
     doubleFelafil: Boolean(item.doubleFelafil),
     quantity: Number(item.quantity) || 1,
     ...(foodType === "fetira" && {
-      defaultEggs: Number(item.defaultEggs) || FETIRA_DEFAULT_EGGS,
+      defaultEggs: FETIRA_DEFAULT_EGGS, // older orders may still say 3
       extraEggs: Number(item.extraEggs) || 0,
     }),
     ...(foodType === "donut" && {

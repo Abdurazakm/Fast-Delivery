@@ -12,8 +12,10 @@ import {
 import BasketScreen from "./BasketScreen";
 import PhoneHasOrderDialog from "./PhoneHasOrderDialog";
 import { useStepHistory } from "./useStepHistory";
+import { useGoBack } from "../../../utils/useGoBack";
 import {
   addToItems,
+  areItemsSameSpec,
   buildDefaultItem,
   replaceItem,
 } from "../../../utils/orderItems";
@@ -21,6 +23,7 @@ import { formatPhone, isValidPhone } from "../../../utils/customerDetails";
 import "./wizard.css";
 
 const FOOD = { screen: "food" };
+const HOME = [FOOD];
 const BLOCK = { screen: "block" };
 const PHONE = { screen: "phone" };
 const NAME = { screen: "name" };
@@ -35,9 +38,9 @@ const askAbout = (foodType, index, item = buildDefaultItem(foodType)) => ({
 });
 
 /** The next thing we still need, or the order itself. */
-function getBasketSteps(details) {
-  if (!details.location?.trim()) return [FOOD, BLOCK];
-  return isValidPhone(details.phone) ? [FOOD, BASKET] : [FOOD, PHONE];
+function getNextStep(details) {
+  if (!details.location?.trim()) return BLOCK;
+  return isValidPhone(details.phone) ? BASKET : PHONE;
 }
 
 /**
@@ -74,63 +77,114 @@ export default function OrderWizard({
   const canOpenFirstFood = firstFood && isAvailable(firstFood);
 
   const [steps, showSteps] = useStepHistory(
-    () => {
-      if (editCode) return [FOOD, BASKET];
-      if (opensBasket && items.length > 0) return getBasketSteps(customer);
-      return canOpenFirstFood ? [FOOD, askAbout(firstFood)] : [FOOD];
+    (openBefore) => {
+      // After a refresh, or back from another page: what still makes sense.
+      const stillOpen = openBefore.filter(({ screen, foodType, index }) => {
+        if (screen === "food") return true;
+        if (screen !== "item") return items.length > 0;
+        return index === undefined
+          ? isAvailable(foodType)
+          : items[index]?.foodType === foodType;
+      });
+      if (stillOpen.length > 0) return stillOpen;
+      if (editCode) return [BASKET];
+      if (opensBasket && items.length > 0) return [getNextStep(customer)];
+      return canOpenFirstFood ? [askAbout(firstFood)] : HOME;
     },
     editCode
       ? `/order?${addsBasket ? "add=basket&" : ""}edit=${encodeURIComponent(editCode)}`
       : "/order",
+    HOME,
   );
   const step = steps[steps.length - 1];
   const root = useRef(null);
   const shownStep = useRef(null);
+  const savedItem = useRef(null); // the food just added or changed
 
   const open = (next) => {
     setMessage("");
     showSteps([...steps, next]);
   };
-  const back = () => showSteps(steps.slice(0, -1));
 
-  const openBasket = (details = customer) => {
+  // Back always shows what the person saw before. From the first screen that is
+  // the page they came from, such as the home page or the order they track.
+  const leave = useGoBack(() => showSteps(HOME));
+  const back = () =>
+    steps.length > 1 ? showSteps(steps.slice(0, -1)) : leave();
+
+  /** Opens the next question or the order, after the screens in `before`. */
+  const openNext = (details = customer, before = steps) => {
     setMessage("");
-    const next = getBasketSteps(details);
-    // After picking a block, Back returns to the blocks.
-    const pickedBlock = step.screen === "block" || step.screen === "place";
-    showSteps(
-      pickedBlock && next[1] === PHONE ? [FOOD, BLOCK, PHONE] : next,
-    );
+    const next = getNextStep(details);
+    const open = before.findIndex(({ screen }) => screen === next.screen);
+    showSteps(open === -1 ? [...before, next] : before.slice(0, open + 1));
   };
 
   const finishItem = (item) => {
-    const { index } = step;
-    setItems((rows) =>
+    const { index, kept = [] } = step;
+    const [first, ...others] = [...kept, item];
+    const rows =
       index === undefined
-        ? addToItems(rows, item)
-        : replaceItem(rows, index, item),
+        ? [first, ...others].reduce((next, one) => addToItems(next, one), items)
+        : others.reduce(
+            (next, one, i) => addToItems(next, one, index + 1 + i),
+            replaceItem(items, index, first),
+          );
+    savedItem.current = item;
+    setItems(rows);
+    // Back from here opens this food again, now to change it. Foods before it
+    // are in the order, so Back does not go through them one by one.
+    const saved = rows.findIndex((row) => areItemsSameSpec(row, item));
+    openNext(customer, [
+      ...steps.slice(0, 1).filter(({ screen }) => screen === "food"),
+      askAbout(item.foodType, saved, rows[saved]),
+    ]);
+  };
+
+  // Another one of this food, made differently, on a page of its own. Nothing is
+  // added before the button there is tapped, so Back returns to the one before.
+  const openAnother = () => {
+    const { item, foodType, kept = [] } = step;
+    const isOneOfSeveral = item.quantity > 1;
+    open({
+      ...step,
+      // One of several starts like the rest, a new one like any other.
+      item: isOneOfSeveral ? { ...item, quantity: 1 } : buildDefaultItem(foodType),
+      kept: [
+        ...kept,
+        isOneOfSeveral ? { ...item, quantity: item.quantity - 1 } : item,
+      ],
+    });
+  };
+
+  /** Changes the order, and the food behind it that Back would open. */
+  const updateItems = (next) => {
+    setItems(next);
+    showSteps(
+      next.length === 0
+        ? HOME
+        : steps.flatMap((open) => {
+            if (open.index === undefined) return [open];
+            const index = next.findIndex((row) => areItemsSameSpec(row, open.item));
+            return index === -1 ? [] : [askAbout(open.foodType, index, next[index])];
+          }),
     );
-    openBasket();
   };
 
   const setQuantity = (index, quantity) => {
-    const next =
+    updateItems(
       quantity < 1
         ? items.filter((_, i) => i !== index)
-        : items.map((item, i) => (i === index ? { ...item, quantity } : item));
-    setItems(next);
-    if (next.length === 0) showSteps([FOOD]);
+        : items.map((item, i) => (i === index ? { ...item, quantity } : item)),
+    );
   };
 
-  const removeSoldOut = () => {
-    const next = items.filter((item) => isAvailable(item.foodType));
-    setItems(next);
-    if (next.length === 0) showSteps([FOOD]);
-  };
+  const removeSoldOut = () =>
+    updateItems(items.filter((item) => isAvailable(item.foodType)));
 
   const saveDetails = (details) => {
     onCustomerChange(details);
-    openBasket({ ...customer, ...details });
+    openNext({ ...customer, ...details });
   };
 
   const [isFirstFoodSoldOut] = useState(Boolean(firstFood) && !canOpenFirstFood);
@@ -139,24 +193,37 @@ export default function OrderWizard({
   }, [isFirstFoodSoldOut, setMessage]);
 
   // Start each screen at the top, and tell screen readers what it asks.
-  const stepName = [step.screen, step.foodType, step.index].join();
+  const stepName = [
+    step.screen,
+    step.foodType,
+    step.index,
+    step.kept?.length,
+  ].join();
   useEffect(() => {
     const isFirst = shownStep.current === null;
     if (shownStep.current === stepName) return;
     shownStep.current = stepName;
     if (isFirst) return;
     window.scrollTo(0, 0);
+    // In a long order, show the food that was just added.
+    const saved = savedItem.current;
+    savedItem.current = null;
+    if (saved && step.screen === "basket") {
+      const row = items.findIndex((item) => areItemsSameSpec(item, saved));
+      const rows = root.current?.querySelectorAll(".ow-row") || [];
+      rows[row]?.scrollIntoView({ block: "nearest" });
+    }
     const target =
       root.current?.querySelector("[data-first-focus]") ||
       root.current?.querySelector("h1");
     target?.focus({ preventScroll: true });
-  }, [stepName]);
+  }, [stepName, step.screen, items]);
 
   const shared = {
     pricing,
     isStaff,
     frame: {
-      onBack: steps.length > 1 ? back : undefined,
+      onBack: steps.length > 1 || step.screen !== "food" ? back : undefined,
       message,
       onCloseMessage: () => setMessage(""),
     },
@@ -169,17 +236,19 @@ export default function OrderWizard({
         items={items}
         isAvailable={isAvailable}
         usualItems={usualItems}
-        onUsual={() => openBasket(onUsual())}
+        onUsual={() => openNext(onUsual())}
         onOpen={(foodType) => open(askAbout(foodType))}
-        onBasket={() => openBasket()}
+        onBasket={() => openNext()}
       />
     ),
     item: () => (
       <ItemScreen
         {...shared}
         item={step.item}
+        kept={step.kept}
         isChange={step.index !== undefined}
         onChange={(item) => showSteps([...steps.slice(0, -1), { ...step, item }])}
+        onAnother={openAnother}
         onDone={() => finishItem(step.item)}
       />
     ),
@@ -225,7 +294,7 @@ export default function OrderWizard({
         isSending={isSending}
         onChange={(index) => open(askAbout(items[index].foodType, index, items[index]))}
         onQuantity={setQuantity}
-        onAdd={() => showSteps([FOOD])}
+        onAdd={(foodType) => open(askAbout(foodType))}
         onRemoveSoldOut={removeSoldOut}
         onPlace={() => open(BLOCK)}
         onPhone={() => open(PHONE)}

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { lazy, Suspense, useEffect, useState } from "react";
 import {
   BrowserRouter as Router,
   Routes,
@@ -11,13 +11,10 @@ import {
 import Login from "./pages/Login";
 import Register from "./pages/Register";
 import Home from "./pages/Home";
-import Menu from "./pages/Menu";
 import Profile from "./pages/Profile";
 import Orders from "./pages/Orders";
-import AdminDashboard from "./pages/admin/AdminDashboard";
 import TrackOrder from "./pages/TrackOrder";
 import API from "./api"; // Axios instance
-import AdminAvailability from "./pages/admin/AdminAvailability";
 import Toast from "./pages/Toast";
 import { getSocket } from "./socket";
 import { initPushNotifications, linkDevice } from "./pushNotifications";
@@ -33,10 +30,11 @@ import MobileBottomNav from "./components/MobileBottomNav";
 import PageLoader from "./components/PageLoader";
 import Dialog from "./components/Dialog";
 import ConnectionProblem from "./components/ConnectionProblem";
+import { useGoBack } from "./utils/useGoBack";
 
 
 /* ------------------ Modal ------------------ */
-function Modal({ title, message, onClose, closeLabel = "Back to home" }) {
+function Modal({ title, message, onClose, closeLabel = "Back" }) {
   return (
     <Dialog title={title} onClose={onClose}>
       <div className="mt-2 mb-5">{message}</div>
@@ -47,9 +45,32 @@ function Modal({ title, message, onClose, closeLabel = "Back to home" }) {
   );
 }
 
+/* ---------------- Staff pages ---------------- */
+// Downloaded when staff open them, so customers get to the food sooner.
+const RELOADED = "fetan_page_reloaded";
+const openLater = (load) =>
+  lazy(async () => {
+    try {
+      const page = await load();
+      sessionStorage.removeItem(RELOADED);
+      return page;
+    } catch (err) {
+      // A new version may have replaced the file. Reload once to get it.
+      if (sessionStorage.getItem(RELOADED)) throw err;
+      sessionStorage.setItem(RELOADED, "yes");
+      window.location.reload();
+      return new Promise(() => {}); // Keep the loading screen until then.
+    }
+  });
+const AdminDashboard = openLater(() => import("./pages/admin/AdminDashboard"));
+const AdminAvailability = openLater(
+  () => import("./pages/admin/AdminAvailability"),
+);
+
 /* ---------------- Protected Route ---------------- */
 function ProtectedRoute({ children, user, loadingUser, availability, serverOffsetMs }) {
   const navigate = useNavigate();
+  const goBack = useGoBack();
   const location = useLocation();
 
   if (loadingUser) {
@@ -93,7 +114,7 @@ function ProtectedRoute({ children, user, loadingUser, availability, serverOffse
             )}
           </>
         }
-        onClose={() => navigate("/")}
+        onClose={goBack}
       />
     );
   }
@@ -104,7 +125,7 @@ function ProtectedRoute({ children, user, loadingUser, availability, serverOffse
 const STAFF_ROLES = ["admin", "employ", "employee", "supleyer"];
 
 function AdminOrEmployRoute({ children, user, loadingUser, userLoadFailed, onRetryUser }) {
-  const navigate = useNavigate();
+  const goBack = useGoBack();
   const role = (user?.role || "").toLowerCase();
   const isStaff =
     role === "employ" || role === "employee" || role === "supleyer";
@@ -120,7 +141,7 @@ function AdminOrEmployRoute({ children, user, loadingUser, userLoadFailed, onRet
       <Modal
         title="Access denied"
         message="Only admin or employ accounts can access this page."
-        onClose={() => navigate("/")}
+        onClose={goBack}
       />
     );
   }
@@ -129,7 +150,7 @@ function AdminOrEmployRoute({ children, user, loadingUser, userLoadFailed, onRet
 }
 
 function AdminRoute({ children, user, loadingUser, userLoadFailed, onRetryUser }) {
-  const navigate = useNavigate();
+  const goBack = useGoBack();
   const role = (user?.role || "").toLowerCase();
 
   if (loadingUser) {
@@ -143,7 +164,7 @@ function AdminRoute({ children, user, loadingUser, userLoadFailed, onRetryUser }
       <Modal
         title="Access denied"
         message="Only administrators can access this page."
-        onClose={() => navigate("/")}
+        onClose={goBack}
       />
     );
   }
@@ -485,12 +506,6 @@ function App() {
             "Order Ertib, Wrap, Fetira, Sambusa, donuts, and boiled eggs at AASTU in Addis Ababa. Get food delivered to your dorm with Fetan Delivery.",
           robots: "index, follow",
         },
-        "/menu": {
-          title: "Campus Menu | Fetan Delivery AASTU",
-          description:
-            "Explore the Fetan Delivery menu at AASTU. Check prices and availability for Ertib, Wrap, Fetira, Sambusa, donuts, and boiled eggs.",
-          robots: "index, follow",
-        },
         "/order": {
           title: "Order Now | Fetan Delivery AASTU",
           description:
@@ -635,93 +650,89 @@ function App() {
         toast={notificationToast}
         onClose={() => setNotificationToast(null)}
       />
-      <Routes>
-        <Route
-          path="/"
-          element={
-            <Home
-              user={user}
-              availability={availability}
-              serverOffsetMs={serverOffsetMs}
-            />
-          }
-        />
-        <Route
-          path="/menu"
-          element={
-            <Menu
-              user={user}
-              availability={availability}
-              serverOffsetMs={serverOffsetMs}
-            />
-          }
-        />
-        <Route
-          path="/order"
-          element={
-            <ProtectedRoute
-              user={user}
-              loadingUser={loadingUser}
-              availability={availability}
-              serverOffsetMs={serverOffsetMs}
-            >
-              <Orders user={user} serverOffsetMs={serverOffsetMs} />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/login"
-          element={<Login onLoginSuccess={handleLoginSuccess} />}
-        />
-        <Route
-          path="/register"
-          element={<Register onLoginSuccess={handleLoginSuccess} />}
-        />
-        <Route
-          path="/profile"
-          element={<Profile user={user} setUser={setUser} />}
-        />
-        <Route
-          path="/admin"
-          element={
-            <AdminOrEmployRoute
-              user={user}
-              loadingUser={loadingUser}
-              userLoadFailed={userLoadFailed}
-              onRetryUser={retryLoadUser}
-            >
-              <AdminDashboard user={user} />
-            </AdminOrEmployRoute>
-          }
-        />
-        <Route
-          path="/availability"
-          element={
-            <AdminRoute
-              user={user}
-              loadingUser={loadingUser}
-              userLoadFailed={userLoadFailed}
-              onRetryUser={retryLoadUser}
-            >
-              <AdminAvailability user={user} />
-            </AdminRoute>
-          }
-        />
-        {["/track/:code?", "/orders/track/:code"].map((path) => (
+      <Suspense fallback={<PageLoader message="Opening…" />}>
+        <Routes>
           <Route
-            key={path}
-            path={path}
+            path="/"
             element={
-              <TrackOrder
+              <Home
                 user={user}
                 availability={availability}
                 serverOffsetMs={serverOffsetMs}
               />
             }
           />
-        ))}
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+          <Route
+            path="/order"
+            element={
+              <ProtectedRoute
+                user={user}
+                loadingUser={loadingUser}
+                availability={availability}
+                serverOffsetMs={serverOffsetMs}
+              >
+                <Orders
+                  user={user}
+                  availability={availability}
+                  serverOffsetMs={serverOffsetMs}
+                />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/login"
+            element={<Login onLoginSuccess={handleLoginSuccess} />}
+          />
+          <Route
+            path="/register"
+            element={<Register onLoginSuccess={handleLoginSuccess} />}
+          />
+          <Route
+            path="/profile"
+            element={<Profile user={user} setUser={setUser} />}
+          />
+          <Route
+            path="/admin"
+            element={
+              <AdminOrEmployRoute
+                user={user}
+                loadingUser={loadingUser}
+                userLoadFailed={userLoadFailed}
+                onRetryUser={retryLoadUser}
+              >
+                <AdminDashboard user={user} />
+              </AdminOrEmployRoute>
+            }
+          />
+          <Route
+            path="/availability"
+            element={
+              <AdminRoute
+                user={user}
+                loadingUser={loadingUser}
+                userLoadFailed={userLoadFailed}
+                onRetryUser={retryLoadUser}
+              >
+                <AdminAvailability user={user} />
+              </AdminRoute>
+            }
+          />
+          {["/track/:code?", "/orders/track/:code"].map((path) => (
+            <Route
+              key={path}
+              path={path}
+              element={
+                <TrackOrder
+                  user={user}
+                  availability={availability}
+                  serverOffsetMs={serverOffsetMs}
+                />
+              }
+            />
+          ))}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
       <MobileBottomNav user={user} />
     </Router>
   );

@@ -169,13 +169,13 @@
   display: block;
 }
 
-/* One big button per answer. */
+/* A question with its − 1 + beside it. */
 .order-wizard .ow-answer {
   display: flex;
   align-items: center;
   gap: clamp(0.5rem, 3vw, 0.9rem);
   width: 100%;
-  min-height: clamp(3.3rem, 9.6svh, 5.75rem);
+  min-height: clamp(3.3rem, 9.6svh, 4.5rem);
   margin-bottom: 1rem;
   padding: 0.5rem clamp(0.8rem, 4.5vw, 1.1rem);
   border-radius: 24px;
@@ -208,16 +208,128 @@
   background: var(--color-soft);
 }
 
-/* The five toppings share the room between the sizes and the bar, so none hides
-   on a small phone. */
-.order-wizard .ow-topping {
-  min-height: clamp(2.75rem, calc((100svh - 23.4rem) / 5), 5rem);
-  /* Further apart where the phone is tall enough for all five. */
-  margin-bottom: clamp(0.35rem, calc(2.4svh - 0.5rem), 0.75rem);
-  padding-block: 0.25rem;
+/* The five toppings share the room between the sizes and the line for another
+   one, so none hides on a small phone. */
+.ow-toppings {
+  margin: 1rem 0 0.9rem;
 }
-.ow-topping > span {
+.order-wizard .ow-toppings button {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: clamp(2.75rem, calc((100svh - 25rem) / 5), 3.5rem);
+  padding: 0.2rem 1rem;
+  text-align: left;
+}
+.ow-toppings button + button {
+  border-top: 1px solid var(--color-line);
+}
+.ow-toppings b {
+  flex: 1;
+  min-width: 0;
+  font-size: 1.05rem;
   font-weight: 600;
+  line-height: 1.25;
+}
+.ow-toppings span {
+  color: var(--color-muted);
+  font-size: 0.95rem;
+}
+/* Another one, made differently. Dashed: something to add, not a choice. */
+.order-wizard .ow-another {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.25rem 0.75rem;
+  border: 2px dashed var(--color-main);
+  border-radius: 24px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.ow-another svg {
+  flex: none;
+  width: 1.2rem;
+  height: 1.2rem;
+  color: var(--color-main);
+  stroke-width: 3.5;
+}
+/* The ones chosen before, in words. Only to read, so nothing looks like a
+   button. Three levels: the label on its strip, the food, and what is in it. */
+.ow-made {
+  overflow: hidden;
+  margin-top: 0.9rem;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: var(--shadow-card);
+}
+.ow-made h2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.4rem 0.75rem;
+  background: var(--color-soft);
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+.ow-made svg {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  padding: 0.25rem;
+  border-radius: 50%;
+  background: var(--color-good);
+  color: #fff;
+  stroke-width: 4.5;
+}
+.ow-made ul {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.5rem 0.6rem 0.65rem;
+  color: var(--color-muted);
+  /* The usual Ertib fits on one line of a 360px phone. */
+  font-size: clamp(0.875rem, 3.9vw, 1rem);
+  line-height: 1.35;
+}
+.ow-made li {
+  display: flex;
+  gap: 0.4rem;
+}
+/* How many, in the orange of the app. */
+.ow-made i {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-width: 1.2rem;
+  height: 1.2rem;
+  border-radius: 1rem;
+  background: var(--color-main);
+  color: #fff;
+  font-size: 0.8rem;
+  font-style: normal;
+  font-weight: 800;
+  line-height: 1;
+}
+/* The newest one lands with a small jump. */
+.ow-made li:first-child i {
+  animation: ow-jump 0.35s 0.15s cubic-bezier(0.3, 1.4, 0.6, 1) backwards;
+}
+.ow-made b,
+.ow-made strong {
+  color: var(--color-ink);
+  font-weight: 700;
+}
+.ow-made strong {
+  white-space: nowrap;
+}
+.ow-quantity.is-big + .ow-another {
+  min-height: 3.25rem;
+  margin-top: 1rem;
 }
 .ow-pair {
   display: grid;
@@ -227,7 +339,7 @@
 }
 .order-wizard .ow-pair button {
   position: relative;
-  min-height: clamp(3.8rem, 11svh, 6.25rem);
+  min-height: clamp(3.6rem, 9.5svh, 4.75rem);
   padding: 0.35rem 0.5rem;
   border-radius: 24px;
   background: #fff;
@@ -461,7 +573,9 @@
 /* Your order: the same gap between all parts, wider on a taller phone. */
 .ow-check {
   --gap: clamp(1rem, 3svh, 1.5rem);
-  display: grid;
+  /* Not a grid: there the foods to add could not stay in view. */
+  display: flex;
+  flex-direction: column;
   gap: var(--gap);
   padding-bottom: var(--gap);
 }
@@ -470,6 +584,8 @@
 }
 .ow-row {
   position: relative;
+  /* A food just added is shown between the title and the foods to add. */
+  scroll-margin-block: 5rem 15rem;
 }
 /* The counter floats over the row, so the toppings get the full width. */
 .ow-row .ow-stepper {
@@ -541,29 +657,50 @@
   filter: grayscale(1);
   opacity: 0.55;
 }
-.order-wizard .ow-add {
+.ow-add {
+  /* Above the order button, while the list is longer than the screen. */
+  position: sticky;
+  bottom: calc(5.3rem + env(safe-area-inset-bottom, 0px));
+  z-index: 5;
+  padding: 0.7rem 0.6rem 0.5rem;
+  box-shadow: 0 0 1.5rem #2b140833;
+}
+.ow-add > b {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 0.6rem;
-  width: 100%;
-  /* Lower on a small phone, so the ways to pay stay in view. */
-  min-height: clamp(3rem, 8svh, 3.75rem);
-  margin: clamp(0.55rem, 1.7svh, 0.85rem) 0;
-  border: 2px dashed var(--color-main);
-  border-radius: 24px;
-  background: none;
-  font-size: 1.1rem;
+  gap: 0.4rem;
+  padding-left: 0.2rem;
   font-weight: 800;
-  letter-spacing: -0.01em;
 }
-.ow-add svg {
-  width: 1.9rem;
-  height: 1.9rem;
-  padding: 0.35rem;
-  border-radius: 50%;
-  background: var(--color-soft);
+.ow-add > b svg {
+  width: 1.2rem;
+  height: 1.2rem;
+  color: var(--color-main);
   stroke-width: 3.5;
+}
+.ow-add > div {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.25rem;
+  margin-top: 0.45rem;
+}
+.ow-add button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 0.15rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.ow-add img {
+  width: 100%;
+  max-width: 3.25rem;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 14px;
+  object-fit: cover;
 }
 .ow-details button {
   display: flex;
@@ -664,7 +801,54 @@
   font-weight: 700;
 }
 
+/* On a short phone every topping and the ways to pay stay in view too. */
+@media (max-height: 620px) {
+  .order-wizard .ow-top {
+    min-height: 3.25rem;
+  }
+  .ow-pair {
+    margin-bottom: 0.5rem;
+  }
+  .order-wizard .ow-pair button {
+    min-height: 3.4rem;
+  }
+  .ow-toppings {
+    margin-block: 0.65rem 0.6rem;
+  }
+  .ow-bar .ow-quantity {
+    padding-bottom: 0.5rem;
+  }
+  .ow-bar .ow-stepper button {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+  .ow-add {
+    padding-block: 0.4rem 0.2rem;
+  }
+  .ow-add > b {
+    line-height: 1.2;
+  }
+  .ow-add > div {
+    margin-top: 0.2rem;
+  }
+  .ow-add img {
+    max-width: 2.25rem;
+  }
+}
 @media (max-width: 379px) {
+  .ow-add {
+    padding-inline: 0.3rem;
+  }
+  .ow-add > b {
+    padding-left: 0.5rem;
+  }
+  .ow-add > div {
+    gap: 0.15rem;
+  }
+  .ow-add button {
+    font-size: 0.72rem;
+    letter-spacing: -0.02em;
+  }
   .ow-small-buttons svg {
     display: none;
   }
@@ -753,6 +937,12 @@
   }
   .order-wizard .ow-top {
     min-height: 3.5rem;
+  }
+  .ow-add {
+    position: static;
+  }
+  .ow-row {
+    scroll-margin-bottom: 6rem;
   }
   .ow-bar {
     display: flex;

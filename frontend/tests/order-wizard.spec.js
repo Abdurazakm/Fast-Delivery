@@ -101,13 +101,19 @@ const QUICK_ORDERS = [
   ["a special Wrap with both extras in 6 taps",
     ["Wrap, 80 Birr", "Special 110 Birr", "Extra ketchup", "Double felafil", "Add · 125 Birr", "Order · 125 Birr cash"],
     [{ ...ertib, foodType: "wrap", ertibType: "special", extraKetchup: true, doubleFelafil: true, unitPrice: 125, lineTotal: 125 }]],
-  ["two different foods in 6 taps",
-    [...STANDARD_ERTIB, "Add more food", "Donut, 20 Birr", "Add · 20 Birr", "Order · 70 Birr cash"],
+  ["two different foods in 5 taps",
+    [...STANDARD_ERTIB, "Add Donut", "Add · 20 Birr", "Order · 70 Birr cash"],
     [expect.objectContaining({ foodType: "ertib" }), expect.objectContaining({ foodType: "donut", donutPairsPerPackage: 1, quantity: 1 })]],
+  ["two Ertibs, one of them without spice, in 6 taps",
+    ["Ertib, 50 Birr", "One more Ertib", "Make one different", "Spice", "Add both · 100 Birr", "Order · 100 Birr cash"],
+    [{ ...ertib, unitPrice: 50, lineTotal: 50 }, { ...ertib, spices: false, unitPrice: 50, lineTotal: 50 }]],
+  ["two Ertibs, each made another way, in 6 taps",
+    ["Ertib, 50 Birr", "Spice", "Add a different Ertib too", "Ketchup", "Add both · 100 Birr", "Order · 100 Birr cash"],
+    [{ ...ertib, spices: false, unitPrice: 50, lineTotal: 50 }, { ...ertib, ketchup: false, unitPrice: 50, lineTotal: 50 }]],
   ["three Sambusas in 5 taps", ["Sambusa, 15 Birr", "One more Sambusa", "One more Sambusa", "Add · 45 Birr", "Order · 45 Birr cash"],
     [expect.objectContaining({ foodType: "sambusa", quantity: 3, unitPrice: 15, lineTotal: 45 })]],
-  ["a Fetira with five eggs in 5 taps", ["Fetira, 100 Birr", "One more egg", "One more egg", "Add · 160 Birr", "Order · 160 Birr cash"],
-    [expect.objectContaining({ foodType: "fetira", defaultEggs: 3, extraEggs: 2, quantity: 1, lineTotal: 160 })]],
+  ["a Fetira with four eggs in 5 taps", ["Fetira, 100 Birr", "One more egg", "One more egg", "Add · 160 Birr", "Order · 160 Birr cash"],
+    [expect.objectContaining({ foodType: "fetira", defaultEggs: 2, extraEggs: 2, quantity: 1, lineTotal: 160 })]],
   ["four Donuts in 4 taps", ["Donut, 20 Birr", "4 Donuts 35 Birr", "Add · 35 Birr", "Order · 35 Birr cash"],
     [expect.objectContaining({ foodType: "donut", donutPairsPerPackage: 2, quantity: 1, lineTotal: 35 })]],
 ];
@@ -205,7 +211,17 @@ for (const [name, price] of Object.entries({ Ertib: 50, Wrap: 80, Fetira: 100, D
   });
 }
 
-test("Fetira takes 3 to 6 eggs, and changing it keeps how many", async ({ page }) => {
+test("a Fetira from an older order has 2 eggs too", async ({ page }) => {
+  const old = { foodType: "fetira", defaultEggs: 3, extraEggs: 0, quantity: 1 };
+  await setup(page, { lastOrder: { ...customer, items: [old] } });
+  await page.goto("/order");
+  await button(page, /^Your usual/).click();
+  await expect(button(page, "Change Fetira: 2 eggs")).toBeVisible();
+  const payload = await order(page, ["Order · 100 Birr cash"]);
+  expect(payload.items).toEqual([expect.objectContaining({ defaultEggs: 2, extraEggs: 0, lineTotal: 100 })]);
+});
+
+test("Fetira takes 2 to 5 eggs, and changing it keeps how many", async ({ page }) => {
   await setup(page);
   await page.goto("/order?food=fetira");
   await expect(button(page, "One less egg")).toBeDisabled();
@@ -214,7 +230,7 @@ test("Fetira takes 3 to 6 eggs, and changing it keeps how many", async ({ page }
   await button(page, "One less egg").click();
   await button(page, "One more Fetira").click();
   await button(page, "Add · 320 Birr").click();
-  await button(page, "Change Fetira: 5 eggs").click();
+  await button(page, "Change Fetira: 4 eggs").click();
   await button(page, "One less egg").click();
   await button(page, "Save · 260 Birr").click();
   const payload = await order(page, ["Order · 260 Birr cash"]);
@@ -231,11 +247,18 @@ test("while ordering on a phone there are no menus, and few things to tap", asyn
   await button(page, "Ertib, 50 Birr").click();
   await expect(title(page)).toHaveText("Your Ertib");
   await expect(menu).toBeHidden();
-  expect(await taps()).toBe(11);
+  // The logo, Back, 2 sizes, 5 toppings, a different one, plus (minus is off at
+  // 1, but there), and Add.
+  expect(await taps()).toBe(12);
   await button(page, "Add · 50 Birr").click();
   await expect(title(page)).toHaveText("Check your order");
-  expect(await taps()).toBe(10);
-  await button(page, "Add more food").click();
+  // Back, block, phone, the food with its bin and plus, 6 foods to add, 2 ways
+  // to pay, and Order.
+  expect(await taps()).toBe(15);
+  await button(page, "Back").click();
+  await expect(title(page)).toHaveText("Your Ertib");
+  await button(page, "Back").click();
+  await expect(title(page)).toHaveText("Add more food");
   // The photos get the room; the logo is still the way out.
   await expect(menu).toBeHidden();
   await expect(page.getByRole("banner").getByRole("link").first()).toBeVisible();
@@ -254,6 +277,202 @@ test("a small phone shows every topping, block and the place without scrolling",
   await page.getByLabel("Phone number").fill("0911234567");
   await expect(title(page)).toHaveText("Check your order");
   await expect.poll(() => isInTheOpen(button(page, /^Block 14 Arrives/))).toBe(true);
+});
+
+test("six foods, each made another way, take 25 taps and no scrolling", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await setup(page);
+  await page.goto("/order");
+  const foods = [
+    ["Ertib", "Spice"],
+    ["Ertib", "Special 70 Birr", "Ketchup"],
+    ["Ertib", "Double felafil"],
+    ["Wrap", "Special 110 Birr", "Felafil", "Extra ketchup"],
+    ["Wrap", "Spice", "Ketchup"],
+    ["Wrap", "Special 110 Birr", "Extra ketchup", "Double felafil"],
+  ];
+  const names = foods.flatMap(([food, ...changes], index) => [
+    index === 0 ? `${food}, 50 Birr` : `Add ${food}`, ...changes, /^Add ·/,
+  ]);
+  expect(names).toHaveLength(24); // And one for Order.
+  for (const name of names) {
+    await expect.poll(() => isInTheOpen(button(page, name)), { message: String(name) }).toBe(true);
+    await button(page, name).click();
+  }
+  // The food just added is in view, between the title and the foods to add.
+  await expect(page.getByRole("listitem")).toHaveCount(6);
+  await expect.poll(() => isInTheOpen(page.getByRole("listitem").last())).toBe(true);
+  const payload = await order(page, [/^Order ·/]);
+  expect(payload.items.map(({ foodType, ertibType }) => `${ertibType} ${foodType}`)).toEqual([
+    "normal ertib", "special ertib", "normal ertib", "special wrap", "normal wrap", "special wrap",
+  ]);
+});
+
+test("one of several can be made different, and Back keeps them all the same", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await setup(page);
+  await page.goto("/order?food=ertib");
+  const plus = button(page, "One more Ertib");
+  const different = button(page, "Make one different");
+  await expect(plus).toBeVisible();
+  await expect(different).toHaveCount(0); // One has nothing to differ from.
+  const before = await plus.boundingBox();
+  await plus.click();
+  await expect(different).toBeVisible();
+  expect(await plus.boundingBox()).toEqual(before); // A quick second tap still adds one.
+  await plus.click();
+  await button(page, "Ketchup").click();
+
+  // The last one starts like the others.
+  await different.click();
+  await expect(title(page)).toHaveText("Your 3rd Ertib");
+  await expect(button(page, "Ketchup")).toHaveAttribute("aria-checked", "false");
+  await expect(plus).toHaveCount(0);
+  await button(page, "Special 70 Birr").click();
+  await expect(button(page, "Add all 3 · 170 Birr")).toBeVisible();
+  // Going back adds nothing and keeps the three.
+  await page.goBack();
+  await expect(title(page)).toHaveText("Your Ertib");
+  await expect(button(page, "Add · 150 Birr")).toBeVisible();
+
+  await different.click();
+  await button(page, "Special 70 Birr").click();
+  await button(page, "Add all 3 · 170 Birr").click();
+  await expect(page.getByRole("listitem")).toHaveText([/^.*Normal Ertib.*No ketchup2$/, /^.*Special Ertib.*No ketchup1$/]);
+
+  // Also later, for food already in the order. The new one comes right after it.
+  await button(page, /^Change Ertib: Normal/).click();
+  await different.click();
+  await expect(title(page)).toHaveText("Your 2nd Ertib");
+  await button(page, "Ketchup").click();
+  await button(page, "Save both · 100 Birr").click();
+  await expect(page.getByRole("listitem")).toHaveText([/No ketchup1$/, /Normal Ertib.*Ketchup1$/, /Special Ertib/]);
+  // Back opens the one just saved, to change it, and not all the pages before.
+  await page.goBack();
+  await expect(title(page)).toHaveText("Your Ertib");
+  await expect(button(page, "Save · 50 Birr")).toBeVisible();
+});
+
+test("the food page offers another one, made differently, without hiding anything", async ({ page }) => {
+  await setup(page);
+  await page.goto("/order?food=ertib");
+  const another = button(page, "Add a different Ertib too");
+  await expect(another).toBeVisible();
+  for (const [width, height] of [[320, 568], [360, 560], [360, 640], [390, 664], [412, 760]]) {
+    await page.setViewportSize({ width, height });
+    await expect.poll(() => page.evaluate(() => {
+      const line = document.querySelector(".ow-another").getBoundingClientRect();
+      const bar = document.querySelector(".ow-bar").getBoundingClientRect();
+      return line.height >= 44 && bar.top - line.bottom >= 4;
+    }), `${width}x${height}`).toBe(true);
+  }
+
+  // Each one gets its own page, which says that the others are safe.
+  await button(page, "Spice").click();
+  await another.click();
+  await expect(title(page)).toHaveText("Your 2nd Ertib");
+  const made = page.getByRole("list", { name: "Chosen preferences" }).getByRole("listitem");
+  await expect(made).toHaveText(["1 Normal Ertib with felafil and ketchup, no spice"]);
+  await expect(button(page, "Spice")).toHaveAttribute("aria-checked", "true");
+  await button(page, "Ketchup").click();
+  await another.click();
+  await expect(title(page)).toHaveText("Your 3rd Ertib");
+  await expect(made).toHaveText([
+    "1 Normal Ertib with felafil and spice, no ketchup",
+    "1 Normal Ertib with felafil and ketchup, no spice",
+  ]);
+  await button(page, "Special 70 Birr").click();
+
+  // Back shows the one before as it was left.
+  await page.goBack();
+  await expect(title(page)).toHaveText("Your 2nd Ertib");
+  await expect(button(page, "Ketchup")).toHaveAttribute("aria-checked", "false");
+  await another.click();
+  await button(page, "Special 70 Birr").click();
+  await button(page, "Add all 3 · 170 Birr").click();
+  await expect(page.getByRole("listitem")).toHaveText([/No spice.*1$/, /No ketchup1$/, /Special Ertib.*1$/]);
+
+  // Someone changing one food is not offered another.
+  await button(page, /^Change Ertib: Special/).click();
+  await expect(button(page, "Save · 70 Birr")).toBeVisible();
+  await expect(another).toHaveCount(0);
+});
+
+test("what is already chosen is said in plain words", async ({ page }) => {
+  test.slow(); // It opens the page nine times.
+  await setup(page);
+  const made = page.getByRole("list", { name: "Chosen preferences" }).getByRole("listitem");
+  const cases = [
+    ["ertib", [], "1 Normal Ertib with felafil, spice and ketchup"],
+    ["ertib", ["Special 70 Birr", "Extra ketchup", "Double felafil"], "1 Special Ertib with spice, extra ketchup and double felafil"],
+    ["wrap", ["Felafil", "Spice", "Ketchup"], "1 Normal Wrap, no felafil, no spice, no ketchup"],
+    ["wrap", ["Felafil", "Spice", "One more Wrap", "One more Wrap"], "2 Normal Wraps with ketchup, no felafil, no spice"],
+    ["fetira", ["One more egg"], "1 Fetira with 3 eggs"],
+    ["fetira", ["One more Fetira", "One more Fetira"], "2 Fetira with 2 eggs each"],
+    ["donut", [/^4 Donuts/], "1 pack of 4 Donuts"],
+    ["donut", ["One more Donut", "One more Donut"], "2 packs of 2 Donuts"],
+  ];
+  for (const [food, taps, words] of cases) {
+    await page.goto(`/order?food=${food}`);
+    await expect(made).toHaveCount(0); // Nothing is chosen yet.
+    for (const name of taps) await button(page, name).click();
+    await button(page, /^(Add a different|Make one different)/).click();
+    await expect(made).toHaveText([words]);
+  }
+  // The same one twice is one sentence.
+  await page.goto("/order?food=ertib");
+  for (let more = 0; more < 2; more++) await button(page, "Add a different Ertib too").click();
+  await expect(title(page)).toHaveText("Your 3rd Ertib");
+  await expect(made).toHaveText(["2 Normal Ertibs with felafil, spice and ketchup"]);
+  // One line each on a usual phone, and never stuck under the button.
+  await page.setViewportSize({ width: 360, height: 560 });
+  await expect.poll(async () => (await made.first().boundingBox()).height).toBeLessThan(25);
+  await button(page, "Spice").click();
+  await button(page, "Add a different Ertib too").click();
+  await button(page, "Ketchup").click();
+  await button(page, "Add a different Ertib too").click();
+  await expect(made).toHaveCount(3);
+  await page.mouse.wheel(0, 2000);
+  await expect.poll(() => isInTheOpen(made.last())).toBe(true);
+});
+
+test("made different but left the same, they stay together", async ({ page }) => {
+  await setup(page);
+  await page.goto("/order?food=fetira");
+  await button(page, "One more Fetira").click();
+  await button(page, "Make one different").click();
+  await button(page, "Add both · 200 Birr").click();
+  await expect(page.getByRole("listitem")).toHaveCount(1);
+  await expect(page.getByRole("listitem")).toHaveText(/2$/);
+  // Nothing about a Sambusa can be different.
+  await button(page, "Add Sambusa").click();
+  await button(page, "One more Sambusa").click();
+  await expect(button(page, "Add · 30 Birr")).toBeVisible();
+  await expect(button(page, "Make one different")).toHaveCount(0);
+});
+
+test("only food that is on sale can be added, and Back returns to the order", async ({ page }) => {
+  await setup(page, { basket: [ertib], soldOut: ["fetira"] });
+  await page.goto("/order");
+  await button(page, /^Back to your order/).click();
+  await expect(page.getByRole("group", { name: "Add more food" }).getByRole("button")).toHaveCount(5);
+  await expect(button(page, "Add Fetira")).toHaveCount(0);
+  await button(page, "Add Sambusa").click();
+  await page.goBack();
+  await expect(title(page)).toHaveText("Check your order");
+  await expect(page.getByRole("listitem")).toHaveCount(1);
+});
+
+test("a food tapped on the home page opens without waiting for the server again", async ({ page }) => {
+  await setup(page);
+  await page.goto("/");
+  await expect(button(page, "Ertib, 50 Birr")).toBeVisible();
+  // From now on the server does not answer.
+  await page.route("**/api/availability", () => {});
+  await page.route("**/api/orders/pricing", () => {});
+  await button(page, "Ertib, 50 Birr").click();
+  await button(page, "Add · 50 Birr").click();
+  await expect(button(page, "Order · 50 Birr cash")).toBeVisible();
 });
 
 test("quick taps on − stop at 1 and never remove the food", async ({ page }) => {
@@ -295,9 +514,11 @@ test("answers that come at once still open the right screen", async ({ page }) =
   await tapThen("Block 14", "input", "0911234567");
   await page.waitForTimeout(500);
   await expect(title(page)).toHaveText("Check your order");
-  // Back still goes to the foods, and not out of the order.
-  await page.goBack();
-  await expect(title(page)).toHaveText("Add more food");
+  // Back still goes one page at a time, and not out of the order.
+  for (const before of ["Phone number", "Which block?", "Your Ertib", "Add more food"]) {
+    await page.goBack();
+    await expect(title(page)).toHaveText(before);
+  }
 });
 
 test("both ways to pay are in view, and one tap changes it", async ({ page }) => {
@@ -475,20 +696,20 @@ test("an Ertib without felafil is ordered as such, and never with double felafil
 
 test("Back closes one screen at a time and the basket is kept", async ({ page }) => {
   await setup(page);
-  await page.goto("/menu");
+  await page.goto("/");
   await button(page, "Ertib, 50 Birr").click();
   await expect(title(page)).toHaveText("Your Ertib");
   await expect(page).toHaveURL(/\/order$/);
   // Toppings are not screens: Back leaves them in one go.
   await button(page, "Spice").click();
   await page.goBack();
-  await expect(title(page)).toHaveText("What would you like?");
-  for (const name of STANDARD_ERTIB) await button(page, name).click();
+  await expect(page).toHaveURL(/:\d+\/$/);
+  await pickErtib(page);
   await expect(title(page)).toHaveText("Check your order");
   await page.goBack();
-  await expect(title(page)).toHaveText("Add more food");
+  await expect(title(page)).toHaveText("Your Ertib");
   await page.goBack();
-  await expect(page).toHaveURL(/\/menu$/);
+  await expect(page).toHaveURL(/:\d+\/$/);
 
   // Food from the menu joins the food already chosen, and a refresh adds nothing.
   await button(page, "Donut, 20 Birr").click();
@@ -496,7 +717,101 @@ test("Back closes one screen at a time and the basket is kept", async ({ page })
   await expect(title(page)).toHaveText("Check your order");
   await expect(page.getByRole("listitem")).toHaveCount(2);
   await page.reload();
-  await expect(button(page, "Back to your order · 70 Birr")).toBeVisible();
+  await expect(title(page)).toHaveText("Check your order");
+  await expect(page.getByRole("listitem")).toHaveCount(2);
+  await button(page, "Back").click();
+  await expect(title(page)).toHaveText("Your Donut");
+});
+
+test("the arrow opens the page before, all the way to where the person came from", async ({ page }) => {
+  await setup(page, { saved: null });
+  await page.goto("/");
+  await page.getByRole("button", { name: /^Ertib/ }).first().click();
+  await expect(title(page)).toHaveText("Your Ertib");
+  await button(page, "Spice").click();
+  await button(page, "Add · 50 Birr").click();
+  await button(page, "Block 14").click();
+  await page.getByLabel("Phone number").fill("0911234567");
+  await expect(title(page)).toHaveText("Check your order");
+
+  for (const before of ["Phone number", "Which block?", "Your Ertib"]) {
+    await button(page, "Back").click();
+    await expect(title(page)).toHaveText(before);
+  }
+  // The food is already in the order, so this changes it and adds no second one.
+  await expect(button(page, "Spice")).toHaveAttribute("aria-checked", "false");
+  await button(page, "Ketchup").click();
+  await button(page, "Save · 50 Birr").click();
+  await expect(page.getByRole("listitem")).toHaveText([/No spice.*No ketchup1$/]);
+  await button(page, "Back").click();
+  await expect(title(page)).toHaveText("Your Ertib");
+  await button(page, "Back").click();
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test("with more food, Back opens the last one, as it is in the order now", async ({ page }) => {
+  await setup(page);
+  await page.goto("/");
+  await pickErtib(page);
+  await button(page, "Add Wrap").click();
+  await button(page, "Add · 80 Birr").click();
+  await page.getByRole("listitem").nth(1).getByRole("button", { name: "One more Wrap" }).click();
+  await button(page, "Back").click();
+  await expect(title(page)).toHaveText("Your Wrap");
+  await expect(button(page, "Save · 160 Birr")).toBeVisible();
+  await button(page, "Save · 160 Birr").click();
+
+  // Taken out of the order, it is not a page to go back to any more.
+  const wrap = page.getByRole("listitem").nth(1);
+  await wrap.getByRole("button", { name: "One less Wrap" }).click();
+  await page.waitForTimeout(800); // The bin waits a moment.
+  await wrap.getByRole("button", { name: "Remove Wrap" }).click();
+  await expect(page.getByRole("listitem")).toHaveCount(1);
+  await page.waitForTimeout(500);
+  await button(page, "Back").click();
+  await expect(page).toHaveURL(/:\d+\/$/);
+});
+
+test("Back from another page returns to the same place in the order", async ({ page }) => {
+  await setup(page);
+  await page.goto("/");
+  await pickErtib(page);
+  await expect(title(page)).toHaveText("Check your order");
+  await page.getByRole("banner").getByRole("link").first().click();
+  await expect(page).toHaveURL(/\/$/);
+  await page.goBack();
+  await expect(title(page)).toHaveText("Check your order");
+  await expect(page.getByRole("listitem")).toHaveCount(1);
+
+  // The Order tab opens the food list. From there, Back leaves at once.
+  await page.getByRole("banner").getByRole("link", { name: /^Order/ }).click();
+  await expect(title(page)).toHaveText("Add more food");
+  await page.waitForTimeout(300);
+  await page.goBack();
+  await expect(page).toHaveURL(/:\d+\/$/);
+});
+
+test("after the order is sent, Back does not go through its finished pages", async ({ page }) => {
+  await setup(page, { saved: null });
+  await page.goto("/");
+  await button(page, "Ertib, 50 Birr").click();
+  await button(page, "Add · 50 Birr").click();
+  await button(page, "Block 14").click();
+  await page.getByLabel("Phone number").fill("0911234567");
+  await order(page, ["Order · 50 Birr cash"]);
+  await expect(page).toHaveURL(/\/track\//);
+  await page.goBack();
+  await expect(title(page)).toHaveText("What would you like?");
+  await page.waitForTimeout(300);
+  await page.goBack();
+  await expect(page).toHaveURL(/:\d+\/$/);
+});
+
+test("Back on a page opened from a link goes to the food list", async ({ page }) => {
+  await setup(page);
+  await page.goto("/order?food=wrap");
+  await button(page, "Back").click();
+  await expect(title(page)).toHaveText("What would you like?");
 });
 
 test("Back pressed right after opening a screen still closes it", async ({ page }) => {
@@ -525,7 +840,7 @@ test("the arrow at the top works like the phone's Back button", async ({ page })
 
 test("sold-out food cannot be picked and is taken out of a kept basket", async ({ page }) => {
   await setup(page, { soldOut: ["wrap"], basket: [ertib, { ...ertib, foodType: "wrap" }] });
-  await page.goto("/menu");
+  await page.goto("/");
   await expect(button(page, "Wrap, sold out")).toBeDisabled();
   await page.goto("/order?food=wrap");
   await expect(page.getByRole("alert")).toContainText("sold out");
@@ -752,6 +1067,7 @@ test("a signed-in customer is not asked for details the account has", async ({ p
 
 for (const width of [320, 375, 430, 768, 1280]) {
   test(`every order screen fits at ${width}px`, async ({ page }) => {
+    test.slow(); // It opens every order screen, one after another.
     await page.setViewportSize({ width, height: 740 });
     await setup(page, {
       saved: null,
@@ -791,11 +1107,16 @@ for (const width of [320, 375, 430, 768, 1280]) {
     await page.getByLabel("Phone number").fill("0911234567");
     await button(page, "One more Ertib").click();
     await check("order");
+    await button(page, "Add Wrap").click();
+    await button(page, "One more Wrap").click();
+    await check("several");
+    await button(page, "Make one different").click();
+    await check("different");
     await page.goto("/order?food=sambusa");
     await expect(button(page, "One more Sambusa")).toBeVisible();
     await check("counter");
-    await page.goto("/menu");
+    await page.goto("/");
     await expect(button(page, "Ertib, 50 Birr")).toBeVisible();
-    await check("menu");
+    await check("home");
   });
 }

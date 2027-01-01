@@ -48,6 +48,28 @@ export function getClosedReason(availability, now = new Date()) {
   return closing !== null && minutes > closing ? "time" : null;
 }
 
+const LAST_HOUR = 60;
+
+/**
+ * Open until when, or why not. `isKnown` is false until we have asked, and
+ * `minutesLeft` is there only in the last hour.
+ */
+export function getOpenStatus(availability, now = new Date()) {
+  const reason = getClosedReason(availability, now);
+  if (reason) {
+    return { isKnown: true, isOpen: false, ...describeClosed(reason, availability) };
+  }
+  const closing = getMinutes(availability?.cutoffTime);
+  const left = closing === null ? Infinity : closing - getAddisTime(now).minutes;
+  return {
+    isKnown: Boolean(availability),
+    isOpen: true,
+    until: formatTime(availability?.cutoffTime),
+    // The whole closing minute is still open.
+    minutesLeft: left < LAST_HOUR ? Math.max(left, 1) : null,
+  };
+}
+
 const WEEK = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 /** The reason of getClosedReason, as a title and at most one short line. */

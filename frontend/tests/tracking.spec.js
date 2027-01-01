@@ -13,12 +13,25 @@ const base = {
 const online = { paymentMethod: 'online', paymentStatus: 'unpaid' };
 
 async function setup(page, { order = {}, now = OPEN, user = null, latest = [], history = [], known } = {}) {
-  const state = { order: order && { ...base, ...order }, writes: [], push: () => {} };
+  const state = { order: order && { ...base, ...order }, writes: [] };
+  let send;
+  let startListening;
+  const isListening = new Promise(resolve => { startListening = resolve; });
+  // Like the server: the page hears it once it has joined, and the order is
+  // already changed if the page asks for it again.
+  state.push = async (name, payload) => {
+    await isListening;
+    if (name === 'order:updated') Object.assign(state.order, payload);
+    send(`42${JSON.stringify([name, payload])}`);
+  };
   await page.clock.setFixedTime(new Date(now));
   await page.routeWebSocket(/socket\.io/, ws => {
     ws.send('0{"sid":"a","upgrades":[],"pingInterval":25000,"pingTimeout":60000,"maxPayload":1000000}');
-    state.push = (...event) => ws.send(`42${JSON.stringify(event)}`);
-    ws.onMessage(message => { if (message.startsWith('40')) ws.send('40{"sid":"b"}'); });
+    send = message => ws.send(message);
+    ws.onMessage(message => {
+      if (message.startsWith('40')) ws.send('40{"sid":"b"}');
+      if (message.includes('"join-order"')) startListening();
+    });
   });
   await page.route('**/api/**', route => {
     const request = route.request();
@@ -70,14 +83,14 @@ test('the page follows the food from received to delivered', async ({ page }) =>
   for (const [status, heading, step] of [
     ['in_progress', "We're cooking your food", 'Cooking'], ['arrived', 'Your food is here!', 'At your block'],
   ]) {
-    state.push('order:updated', { id: 1, trackingCode: 'FD-123456', status });
+    await state.push('order:updated', { id: 1, trackingCode: 'FD-123456', status });
     await expect(title(page)).toHaveText(heading);
     await expect(page.locator('[aria-current="step"]')).toHaveText(step);
   }
   await expect(page.getByLabel('Payment')).toHaveText('Pay 430 Birr in cash');
   await expect(page.getByRole('link', { name: 'Change order' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Cancel order' })).toHaveCount(0);
-  state.push('order:updated', { id: 1, trackingCode: 'FD-123456', status: 'delivered' });
+  await state.push('order:updated', { id: 1, trackingCode: 'FD-123456', status: 'delivered' });
   await expect(title(page)).toHaveText('Enjoy your food!');
   await expect(page.getByLabel('Payment')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Order again' })).toBeVisible();
@@ -87,11 +100,11 @@ test('news about the order on the screen is not said twice', async ({ page }) =>
   const state = await setup(page);
   await page.goto('/track/FD-123456');
   await expect(title(page)).toHaveText('We got your order');
-  state.push('order:notification', {
+  await state.push('order:notification', {
     type: 'status', status: 'arrived', orderId: 1, trackingCode: 'FD-123456',
     title: 'Your food is here!', message: 'Only in the pop-up',
   });
-  state.push('order:updated', { id: 1, trackingCode: 'FD-123456', status: 'arrived' });
+  await state.push('order:updated', { id: 1, trackingCode: 'FD-123456', status: 'arrived' });
   await expect(title(page)).toHaveText('Your food is here!');
   await expect(page.getByText('Only in the pop-up')).toHaveCount(0);
 });
@@ -133,6 +146,33 @@ test('an order is changed from its own page, which then says it is saved', async
   await page.reload();
   await expect(title(page)).toHaveText('We got your order');
   await expect(page.getByText('Your changes are saved.')).toHaveCount(0);
+});
+
+test('Back from changing an order returns to that order', async ({ page }) => {
+  await setup(page);
+  await page.goto('/track/FD-123456');
+  await page.getByRole('link', { name: 'Change order' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Change your order');
+  await page.getByRole('button', { name: /^Change Ertib/ }).click();
+  const back = page.getByRole('button', { name: 'Back', exact: true });
+  await back.click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Change your order');
+  await back.click();
+  await expect(page).toHaveURL(/\/track\/FD-123456$/);
+  await expect(title(page)).toHaveText('We got your order');
+});
+
+test('a closed message goes back to the page before, not to the home page', async ({ page }) => {
+  await setup(page, { now: CLOSED });
+  await page.goto('/track/FD-123456');
+  await page.getByRole('banner').getByRole('link', { name: /^Order/ }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page).toHaveURL(/\/track\/FD-123456$/);
+  // Opened from a link there is no page before, so it goes home.
+  await page.goto('/order');
+  await page.getByRole('dialog').getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
 });
 
 test('an order that is too late to change leads back to that order', async ({ page }) => {

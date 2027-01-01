@@ -9,16 +9,30 @@ const getBrowserUrl = () => window.location.pathname + window.location.search;
  * useLocation() can still give the place we just left.
  */
 const getBrowserDepth = () => window.history.state?.usr?.orderDepth ?? 0;
+/** A place we have not opened yet, such as after a tap on the Order tab. */
+const isNewPlace = () => window.history.state?.usr?.orderDepth === undefined;
+
+/** The screens that were open here before a refresh or a visit elsewhere. */
+function readOpenSteps(url) {
+  if (isNewPlace() || getBrowserUrl() !== url) return [];
+  try {
+    const steps = JSON.parse(sessionStorage.getItem(`order_steps:${url}`));
+    return Array.isArray(steps) ? steps.slice(0, getBrowserDepth() + 1) : [];
+  } catch {
+    return [];
+  }
+}
 
 /**
  * Holds the open screens as a list (food, then choices, and so on) and gives
  * each one a browser history entry. The phone's Back button then goes back one
- * screen instead of leaving the order.
+ * screen instead of leaving the order. `home` is what the Order tab opens, and
+ * `getFirstSteps` gets the screens that were open here before, if any.
  */
-export function useStepHistory(getFirstSteps, url) {
+export function useStepHistory(getFirstSteps, url, home) {
   const location = useLocation();
   const navigate = useNavigate();
-  const [steps, setSteps] = useState(getFirstSteps);
+  const [steps, setSteps] = useState(() => getFirstSteps(readOpenSteps(url)));
   // How deep the browser should be, once any "go back" has finished.
   const depthRef = useRef(steps.length - 1);
   const goingBackRef = useRef(false);
@@ -40,16 +54,29 @@ export function useStepHistory(getFirstSteps, url) {
   /** Opens the screen the browser is on. */
   const followBrowser = useCallback(() => {
     if (getBrowserUrl() !== url) return; // On the way to another page.
+    if (isNewPlace()) {
+      // The Order tab took the place of the open screen. Close them all.
+      const above = depthRef.current;
+      depthRef.current = 0;
+      setSteps(home);
+      if (above > 0) {
+        goingBackRef.current = true;
+        navigate(-above);
+      } else {
+        navigate(url, { replace: true, state: { orderDepth: 0 } });
+      }
+      return;
+    }
     const depth = getBrowserDepth();
     if (depth < depthRef.current) {
-      // The person pressed Back (or the Order tab): close the screens above.
+      // The person pressed Back: close the screens above.
       depthRef.current = depth;
       setSteps((current) => current.slice(0, depth + 1));
     } else if (depth > depthRef.current) {
       // Came back to an old entry whose screens are no longer open.
       navigate(url, { replace: true, state: { orderDepth: depthRef.current } });
     }
-  }, [navigate, url]);
+  }, [navigate, url, home]);
 
   const showSteps = useCallback(
     (next) => {
@@ -67,12 +94,19 @@ export function useStepHistory(getFirstSteps, url) {
     if (startedRef.current) return;
     startedRef.current = true;
     // Drop ?food= from the address, so a refresh does not add the food again.
-    // A refresh also closes the screens, but the browser remembers the depth.
-    if (getBrowserUrl() !== url || getBrowserDepth() > 0) {
+    if (getBrowserUrl() !== url || isNewPlace()) {
       navigate(url, { replace: true, state: { orderDepth: 0 } });
     }
     moveBrowser();
   }, [moveBrowser, navigate, url]);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(`order_steps:${url}`, JSON.stringify(steps));
+    } catch {
+      // Without it, a refresh opens the food list.
+    }
+  }, [steps, url]);
 
   useEffect(() => {
     const onPopState = () => {

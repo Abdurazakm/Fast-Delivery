@@ -1,0 +1,41 @@
+/* Low, so that two rows of food stay in view on a small phone. */
+.open-card {
+  padding: 0.8rem 1rem 0;
+  text-align: left;
+}
+.open-card h1 {
+  font-size: clamp(1.3rem, 6.4vw, 1.9rem);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+.open-card small {
+  display: block;
+  margin-top: 0.1rem;
+  color: var(--color-muted);
+  font-size: clamp(0.875rem, 4.2vw, 1rem);
+  font-weight: 500;
+  letter-spacing: 0;
+  text-wrap: balance;
+}
+/* Open or not on the left, until when on the right. */
+.open-card-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.1rem 0.75rem;
+  min-height: 2.9rem;
+  margin-top: 0.7rem;
+  padding-block: 0.5rem;
+  border-top: 1px solid var(--color-line);
+  line-height: 1.35;
+}
+.open-card-status b {
+  color: var(--tone);
+  font-weight: 700;
+}
+.open-card-status strong {
+  font-weight: 800;
+  white-space: nowrap;
+}

@@ -1,4 +1,8 @@
-import { describeOptions, isSandwich } from "../../../utils/orderItems";
+import {
+  describeOptions,
+  getItemName,
+  isSandwich,
+} from "../../../utils/orderItems";
 
 /**
  * Everything that can go in an Ertib or Wrap. An extra `needs` what it is more
@@ -60,4 +64,40 @@ export function getOptionTags(item) {
       ? topping.label
       : `No ${topping.label.toLowerCase()}`,
   );
+}
+
+const joinWords = (words) =>
+  [words.slice(0, -1).join(", "), ...words.slice(-1)].filter(Boolean).join(" and ");
+
+/**
+ * A food in plain words, in parts: 1 "Normal Ertib" "with felafil and ketchup",
+ * and what was left out of it, such as "no spice".
+ */
+export function describeItem(item) {
+  const count = Number(item.quantity) || 1;
+  const s = count > 1 ? "s" : "";
+  const name = getItemName(item);
+
+  if (item.foodType === "donut") {
+    const donuts = (Number(item.donutPairsPerPackage) || 1) * 2;
+    return { count, name: `pack${s} of ${donuts} Donuts`, inside: "", without: "" };
+  }
+  if (!isSandwich(item.foodType)) {
+    const options = describeOptions(item);
+    return {
+      count,
+      name,
+      inside: options && `with ${options}${s && " each"}`,
+      without: "",
+    };
+  }
+  const tags = getOptionTags(item).map((tag) => tag.toLowerCase());
+  const isLeftOut = (tag) => tag.startsWith("no ");
+  const inside = joinWords(tags.filter((tag) => !isLeftOut(tag)));
+  return {
+    count,
+    name: `${name}${s}`,
+    inside: inside && `with ${inside}`,
+    without: tags.filter(isLeftOut).join(", "),
+  };
 }

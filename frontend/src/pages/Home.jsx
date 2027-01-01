@@ -3,40 +3,29 @@ import { useNavigate } from "react-router-dom";
 import { Phone, Send } from "lucide-react";
 import API from "../api";
 import Toast from "./Toast";
-import { getSocket } from "../socket";
 import Footer from "../components/Footer";
 import Navbar from "../components/Navbar";
-import OpenBadge from "../components/OpenBadge";
-import {
-  describeClosed,
-  formatTime,
-  getClosedReason,
-} from "../utils/serviceHours";
+import OpenCard from "../components/OpenCard";
 import FoodCard from "../components/FoodCard";
 import OpenOrders from "../components/order/tracking/OpenOrders";
 import { SUPPORT_CALL, SUPPORT_PHONE } from "../utils/support";
 import { usePricing } from "../utils/usePricing";
+import { useOpenStatus } from "../utils/useOpenStatus";
 import {
   buildDefaultItem,
-  DEFAULT_ITEM_AVAILABILITY,
   FOOD_TYPE_LABELS,
   FOOD_TYPES,
   getItemUnitPrice,
 } from "../utils/orderItems";
 
-export default function Home({ user: appUser, availability }) {
+export default function Home({ user: appUser, availability, serverOffsetMs }) {
   const [user, setUser] = useState(null);
   const [userLoadFailed, setUserLoadFailed] = useState(false);
-  const [message, setMessage] = useState("");
-  const [serviceAvailable, setServiceAvailable] = useState(true);
   const [toast, setToast] = useState(null);
   const navigate = useNavigate();
 
-  const [formattedCutoff, setFormattedCutoff] = useState("");
   const pricing = usePricing();
-  const [itemAvailability, setItemAvailability] = useState(
-    DEFAULT_ITEM_AVAILABILITY,
-  );
+  const { status, itemAvailability } = useOpenStatus(availability, serverOffsetMs);
 
   // The app retries after a weak signal; load this page again once it gets through.
   const appUserRecovered = userLoadFailed && Boolean(appUser);
@@ -60,48 +49,6 @@ export default function Home({ user: appUser, availability }) {
     fetchUser();
   }, [appUserRecovered]);
 
-  const applyAvailabilityState = (latest) => {
-    const reason = getClosedReason(latest, new Date());
-    setServiceAvailable(!reason);
-    if (reason) {
-      const { title, text } = describeClosed(reason, latest);
-      setMessage(text ? `${title} • ${text}` : title);
-    }
-    if (!latest) return;
-    setItemAvailability({
-      ...DEFAULT_ITEM_AVAILABILITY,
-      ...(latest.itemAvailability || {}),
-    });
-    setFormattedCutoff(formatTime(latest.cutoffTime));
-  };
-
-  useEffect(() => {
-    const fetchAvailability = async () => {
-      try {
-        const res = await API.get("/availability");
-        applyAvailabilityState(res.data);
-      } catch {
-        setServiceAvailable(true);
-      }
-    };
-
-    fetchAvailability();
-
-    const socket = getSocket();
-    const handleAvailabilityUpdated = (payload) => {
-      if (payload) {
-        applyAvailabilityState(payload);
-        return;
-      }
-      fetchAvailability();
-    };
-
-    socket.on("availability:updated", handleAvailabilityUpdated);
-    return () => {
-      socket.off("availability:updated", handleAvailabilityUpdated);
-    };
-  }, []);
-
   const handleOrderClick = (foodId) => {
     if (itemAvailability[foodId] === false && user?.role !== "admin") {
       setToast({
@@ -111,8 +58,11 @@ export default function Home({ user: appUser, availability }) {
       return;
     }
 
-    if (!serviceAvailable && user?.role !== "admin") {
-      setToast({ message, type: "error" });
+    if (!status.isOpen && user?.role !== "admin") {
+      setToast({
+        message: [status.title, status.text].filter(Boolean).join(" • "),
+        type: "error",
+      });
       return;
     }
     navigate(`/order?food=${foodId}`);
@@ -139,22 +89,19 @@ export default function Home({ user: appUser, availability }) {
         )}
 
         <section className="text-center max-w-2xl mx-auto space-y-4">
-          <OpenBadge
-            isOpen={serviceAvailable}
-            until={formattedCutoff}
-            reason={message}
+          <OpenCard
+            status={status}
+            title={
+              <>
+                Leyla Fast Food or{" "}
+                {/* Joined, like the name of the place. */}
+                <span className="whitespace-nowrap">
+                  3<span className="-ml-[0.09em] text-main">H</span>
+                </span>
+              </>
+            }
+            text="From Tuludimtu to AASTU student blocks"
           />
-
-          <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight">
-            Leyla Fast Food or{" "}
-            {/* Joined, like the name of the place. */}
-            <span className="whitespace-nowrap">
-              3<span className="-ml-[0.09em] text-main">H</span>
-            </span>
-            <span className="block mt-1 text-base sm:text-xl font-bold text-muted tracking-normal">
-              From Tuludimtu to your AASTU block
-            </span>
-          </h1>
 
           <div className="food-grid text-left">
             {FOOD_TYPES.map((foodType) => (
@@ -165,7 +112,7 @@ export default function Home({ user: appUser, availability }) {
                 soldOut={
                   itemAvailability[foodType] === false && user?.role !== "admin"
                 }
-                closed={!serviceAvailable && user?.role !== "admin"}
+                closed={!status.isOpen && user?.role !== "admin"}
                 onOpen={() => handleOrderClick(foodType)}
               />
             ))}

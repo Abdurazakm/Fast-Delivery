@@ -7,6 +7,7 @@ import {
   DEFAULT_CUSTOMER_NAME,
   describeOptions,
   FOOD_TYPE_LABELS,
+  FOOD_TYPES,
   getItemName,
   getItemsTotal,
   getLineTotal,
@@ -68,6 +69,37 @@ function BasketRow({ item, pricing, soldOut, onChange, onQuantity }) {
         onRemove={() => onQuantity(0)}
       />
     </li>
+  );
+}
+
+/** Every food, one tap away. It stays in view, however long the list gets. */
+function AddFood({ isAvailable, onAdd }) {
+  const foods = FOOD_TYPES.filter(isAvailable);
+  if (foods.length === 0) return null;
+
+  return (
+    <div className="ui-card ow-add" role="group" aria-label="Add more food">
+      <b>
+        <Plus aria-hidden="true" />
+        Add more food
+      </b>
+      <div>
+        {foods.map((foodType) => (
+          <button
+            key={foodType}
+            type="button"
+            onClick={() => onAdd(foodType)}
+            aria-label={`Add ${FOOD_TYPE_LABELS[foodType]}`}
+          >
+            <img src={itemPhoto({ foodType })} alt="" width="52" height="52" />
+            {/* "Boiled Egg" is too long for a small phone. */}
+            <span>
+              {foodType === "boiled_egg" ? "Egg" : FOOD_TYPE_LABELS[foodType]}
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -168,10 +200,7 @@ export default function BasketScreen({
             />
           ))}
         </ul>
-        <button type="button" className="ow-add" onClick={onAdd}>
-          <Plus aria-hidden="true" />
-          Add more food
-        </button>
+        <AddFood isAvailable={isAvailable} onAdd={onAdd} />
         {/* Last, right above the button that sends the order. */}
         <Pair
           name={isStaff ? "How will they pay?" : "How will you pay?"}

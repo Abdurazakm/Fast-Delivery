@@ -131,7 +131,7 @@ for (const role of ['admin', 'employ', 'supleyer']) {
 }
 test('customers are not placed in the staff room', async ({ page }) => {
   const state = await setup(page);
-  await page.goto('/menu');
+  await page.goto('/');
   await expect.poll(() => state.live).toContainEqual(['join-user', 17, 'local-mocked-auth']);
   await page.waitForTimeout(500);
   expect(state.inStaffRoom).toBe(false);
@@ -233,6 +233,21 @@ test('the sign-in page promises no minutes', async ({ page }) => {
   await page.goto('/login');
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
   await expect(page.getByText(/minute/i)).toHaveCount(0);
+});
+
+test('a staff page whose file was replaced by a new version reloads once and opens', async ({ page }) => {
+  await setup(page, { role: 'admin', orders: [order(1, 'pending')] });
+  let tries = 0;
+  await page.route('**/pages/admin/AdminDashboard.jsx*', route => (++tries === 1 ? route.abort() : route.continue()));
+  await page.goto('/admin');
+  await expect(page.getByRole('checkbox', { name: '2 × Normal Ertib' })).toBeVisible({ timeout: 15000 });
+  expect(tries).toBe(2);
+
+  // Customers never download it.
+  tries = 0;
+  await page.goto('/order');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  expect(tries).toBe(0);
 });
 
 test('changing all orders asks first and leaves finished orders alone', async ({ page }) => {

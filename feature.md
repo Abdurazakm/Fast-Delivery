@@ -8,7 +8,7 @@ This section describes newly added food items in the Fetan Delivery system and t
 
 Fetira is a traditional food item added to the system with customizable options.
 
-- Each Fetira comes with a **default of 3 eggs**
+- Each Fetira comes with a **default of 2 eggs**
 - Customers can **add extra eggs based on preference**
 - Each additional egg increases the price by a fixed rate (**+30 ETB per egg**)
 - Final price is determined by the base item plus selected add-ons
@@ -66,7 +66,7 @@ You are working inside an existing Fetan Delivery web application. The project i
 
 - Fetira is an existing menu item being added to the system.
 - Default configuration:
-  - Comes with **3 eggs included**
+  - Comes with **2 eggs included**
 
 - Customization:
   - Users can add extra eggs
@@ -76,7 +76,7 @@ You are working inside an existing Fetan Delivery web application. The project i
   - Price must update dynamically based on selected extra eggs
   - Order summary must clearly show:
     - Base item (Fetira)
-    - Default eggs (3)
+    - Default eggs (2)
     - Extra eggs added
     - Final price
 

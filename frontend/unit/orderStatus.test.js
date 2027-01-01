@@ -15,6 +15,7 @@ import {
   describeClosed,
   formatTime,
   getClosedReason,
+  getOpenStatus,
 } from "../src/utils/serviceHours.js";
 import { getItemName } from "../src/utils/orderItems.js";
 
@@ -134,6 +135,21 @@ test("ordering closes in Addis Ababa time, after the closing minute", () => {
   ]) {
     assert.equal(formatTime(time), expected);
   }
+});
+
+test("people see until when they can order, and the minutes in the last hour", () => {
+  const hours = { cutoffTime: "18:25", weeklyDays: ["Mon"] };
+  const at = (time, more) => getOpenStatus({ ...hours, ...more }, new Date(`2026-11-02T${time}Z`));
+  const open = { isKnown: true, isOpen: true, until: "6:25 PM" };
+  assert.deepEqual(at("14:25:00"), { ...open, minutesLeft: null }); // 5:25 PM, an hour before.
+  assert.deepEqual(at("14:26:00"), { ...open, minutesLeft: 59 });
+  assert.deepEqual(at("15:25:59"), { ...open, minutesLeft: 1 }); // The closing minute is open.
+  assert.deepEqual(at("15:26:00"), {
+    isKnown: true, isOpen: false, title: "Closed for today", text: "Ordering closes at 6:25 PM",
+  });
+  assert.equal(at("14:00:00", { isTemporarilyClosed: true }).title, "Closed for now");
+  // Before we know, nothing is promised.
+  assert.deepEqual(getOpenStatus(null), { isKnown: false, isOpen: true, until: "", minutesLeft: null });
 });
 
 test("the food of older orders is kept as text", () => {

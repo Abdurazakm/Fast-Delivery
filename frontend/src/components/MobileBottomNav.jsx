@@ -14,7 +14,7 @@ export default function MobileBottomNav({ user }) {
       label: "Home",
       icon: Home,
       path: "/",
-      isActive: pathname === "/" || pathname === "/menu",
+      isActive: pathname === "/",
     },
     {
       id: "order",

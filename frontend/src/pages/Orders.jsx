@@ -21,6 +21,7 @@ import { toBlockAddress, toServerPhone } from "../utils/customerDetails";
 import { getDeliveryWindow } from "../utils/deliveryTime";
 import { getOrderCodes, rememberOrderCode } from "../utils/orderCodes";
 import { clearBasket, readBasket, saveBasket } from "../utils/basket";
+import { getKnownPricing, keepPricing } from "../utils/usePricing";
 
 const readSaved = (storage, key) => {
   try {
@@ -47,7 +48,7 @@ const getSavedCustomer = (account) => {
 };
 
 /** Opening another order, or a new one, starts the page fresh. */
-export default function Order({ user }) {
+export default function Order({ user, availability }) {
   const location = useLocation();
   const params = new URLSearchParams(location.search);
   const editCode = params.get("edit");
@@ -55,6 +56,7 @@ export default function Order({ user }) {
     <OrderPage
       key={editCode || "new"}
       user={user}
+      availability={availability}
       editCode={editCode}
       addsBasket={params.get("add") === "basket"}
       opensBasket={params.has("again")}
@@ -65,6 +67,7 @@ export default function Order({ user }) {
 
 function OrderPage({
   user: propUser,
+  availability, // what the app already knows; asked again below
   editCode: requestedEditCode,
   addsBasket: wantsBasket,
   opensBasket,
@@ -133,13 +136,16 @@ function OrderPage({
 
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
-  const [pricing, setPricing] = useState(null);
-  const [loadingPricing, setLoadingPricing] = useState(true);
+  const [pricing, setPricing] = useState(getKnownPricing);
+  // Coming from another page, the food can be shown while we ask again.
+  const [isMenuKnown] = useState(() => Boolean(pricing && availability));
+  const [loadingPricing, setLoadingPricing] = useState(!isMenuKnown);
   const [loadAttempt, setLoadAttempt] = useState(0);
-  const [itemAvailability, setItemAvailability] = useState(
-    DEFAULT_ITEM_AVAILABILITY,
-  );
-  const [cutoffTime, setCutoffTime] = useState(null);
+  const [itemAvailability, setItemAvailability] = useState(() => ({
+    ...DEFAULT_ITEM_AVAILABILITY,
+    ...availability?.itemAvailability,
+  }));
+  const [cutoffTime, setCutoffTime] = useState(availability?.cutoffTime);
   // null | "loading" | "failed"
   const [editLoad, setEditLoad] = useState(editMode ? "loading" : null);
   const [editRefusal, setEditRefusal] = useState(null); // the server's reason
@@ -211,7 +217,7 @@ function OrderPage({
 
   useEffect(() => {
     let isMounted = true;
-    setLoadingPricing(true);
+    setLoadingPricing(!isMenuKnown);
     const fetchAvailabilityAndPricing = async () => {
       try {
         const [availRes, pricingRes] = await Promise.all([
@@ -230,7 +236,7 @@ function OrderPage({
           }
 
           if (pricingRes.data) {
-            setPricing(pricingRes.data);
+            setPricing(keepPricing(pricingRes.data));
           }
           setLoadingPricing(false);
         }
@@ -255,7 +261,7 @@ function OrderPage({
 
     const handlePricingUpdated = (payload) => {
       if (!payload || !isMounted) return;
-      setPricing((prev) => ({ ...(prev || {}), ...payload }));
+      setPricing(keepPricing(payload));
     };
 
     socket.on("availability:updated", handleAvailabilityUpdated);
@@ -266,7 +272,7 @@ function OrderPage({
       socket.off("availability:updated", handleAvailabilityUpdated);
       socket.off("pricing:updated", handlePricingUpdated);
     };
-  }, [loadAttempt]);
+  }, [loadAttempt, isMenuKnown]);
 
   // Load the order being changed
   useEffect(() => {
@@ -530,14 +536,14 @@ function OrderPage({
     setItems([]);
     setPaymentMethod("cod");
     setMessage("");
-    navigate("/order"); // Back to the first step.
+    navigate("/order", { replace: true }); // To the first step.
   };
 
   const usualItems = editMode || isUserAdmin
     ? []
-    : (lastOrderPreset?.items || []).filter((item) =>
-        FOOD_TYPES.includes(item?.foodType),
-      );
+    : (lastOrderPreset?.items || [])
+        .filter((item) => FOOD_TYPES.includes(item?.foodType))
+        .map(toItem);
 
   const loadUsual = () => {
     const details = {
