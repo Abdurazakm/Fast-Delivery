@@ -103,6 +103,70 @@ function AddFood({ isAvailable, onAdd }) {
   );
 }
 
+/** The food in the order. Each one can be changed, counted or taken out here. */
+function ChosenFood({ items, pricing, isAvailable, onChange, onQuantity }) {
+  return (
+    <ul className="ui-card">
+      {items.map((item, index) => (
+        <BasketRow
+          key={index}
+          item={item}
+          pricing={pricing}
+          soldOut={!isAvailable(item.foodType)}
+          onChange={() => onChange(index)}
+          onQuantity={(quantity) => onQuantity(index, quantity)}
+        />
+      ))}
+    </ul>
+  );
+}
+
+function RemoveSoldOut({ onClick }) {
+  return (
+    <button type="button" className="ui-main-button" onClick={onClick}>
+      Remove sold-out food
+    </button>
+  );
+}
+
+/**
+ * All the food, before anything about the person is asked. Only those who gave
+ * their block and phone before skip it, as the check below has the same food.
+ */
+export function ChosenScreen({
+  items,
+  pricing,
+  isAvailable,
+  onChange,
+  onQuantity,
+  onAdd,
+  onRemoveSoldOut,
+  onNext,
+  isStaff,
+  frame,
+}) {
+  return (
+    <WizardScreen
+      {...frame}
+      title={isStaff ? "Customer's food" : "Your food"}
+      bar={
+        items.some((item) => !isAvailable(item.foodType)) ? (
+          <RemoveSoldOut onClick={onRemoveSoldOut} />
+        ) : (
+          <button type="button" className="ui-main-button" onClick={onNext}>
+            Next · {getItemsTotal(items, pricing)} Birr
+          </button>
+        )
+      }
+    >
+      <div className="ow-check">
+        <ChosenFood {...{ items, pricing, isAvailable, onChange, onQuantity }} />
+        <AddFood isAvailable={isAvailable} onAdd={onAdd} />
+      </div>
+    </WizardScreen>
+  );
+}
+
 function Detail({ icon, children, onClick }) {
   const Icon = icon;
   return (
@@ -148,9 +212,7 @@ export default function BasketScreen({
       title={`${isEditing ? "Change" : "Check"} ${isStaff ? "the" : "your"} order`}
       bar={
         hasSoldOut ? (
-          <button type="button" className="ui-main-button" onClick={onRemoveSoldOut}>
-            Remove sold-out food
-          </button>
+          <RemoveSoldOut onClick={onRemoveSoldOut} />
         ) : (
           <button
             type="button"
@@ -188,18 +250,7 @@ export default function BasketScreen({
             </Detail>
           )}
         </div>
-        <ul className="ui-card">
-          {items.map((item, index) => (
-            <BasketRow
-              key={index}
-              item={item}
-              pricing={pricing}
-              soldOut={!isAvailable(item.foodType)}
-              onChange={() => onChange(index)}
-              onQuantity={(quantity) => onQuantity(index, quantity)}
-            />
-          ))}
-        </ul>
+        <ChosenFood {...{ items, pricing, isAvailable, onChange, onQuantity }} />
         <AddFood isAvailable={isAvailable} onAdd={onAdd} />
         {/* Last, right above the button that sends the order. */}
         <Pair

@@ -60,7 +60,8 @@ const findProblems = (page) => page.evaluate(() => {
     isSeen(el) && [...el.childNodes].some((node) => node.nodeType === 3 && node.data.trim()));
   return [
     ...(document.documentElement.scrollWidth > innerWidth + 1 ? ["the page slides sideways"] : []),
-    ...taps.filter((el) => el.getBoundingClientRect().right > innerWidth + 1).map((el) => `off the screen: ${name(el)}`),
+    // The staff's table of orders slides sideways in its own box.
+    ...taps.filter((el) => !el.closest(".orders-scroll") && el.getBoundingClientRect().right > innerWidth + 1).map((el) => `off the screen: ${name(el)}`),
     ...taps.filter((el) => Math.min(el.offsetWidth, el.offsetHeight) < 38).map((el) => `hard to tap: ${name(el)}`),
     ...texts.filter((el) => parseFloat(getComputedStyle(el).fontSize) < 11).map((el) => `hard to read: ${name(el)}`),
     ...[...document.querySelectorAll("select, textarea, input:not([type=file])")]
@@ -107,12 +108,12 @@ test("staff pages fit a small phone", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await setup(page, { role: "admin" });
   await page.goto("/admin");
-  await expect(page.getByRole("link", { name: "FD-123456" })).toBeVisible();
+  await expect(page.getByText("FD-123456")).toBeVisible();
   await expect.poll(() => findProblems(page)).toEqual([]);
-  for (const [button, dialog] of [["See receipt", "Check the receipt"], ["Delete order", "Delete this order?"], ["Message all", "Message all customers"]]) {
+  for (const [button, dialog] of [["See receipt", "Check the receipt"], ["More for FD-123456", /FD-123456/], ["Message all", "Message all customers"]]) {
     await page.getByRole("button", { name: button }).first().click();
     await expect(page.getByRole("dialog", { name: dialog })).toBeVisible();
-    expect(await findProblems(page), dialog).toEqual([]);
+    expect(await findProblems(page), button).toEqual([]);
     await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
   }
   // The phone's menu stays free.

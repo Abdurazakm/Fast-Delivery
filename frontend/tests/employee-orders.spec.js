@@ -36,6 +36,7 @@ const firstStep = page => page.getByRole('heading', { level: 1, name: 'Which foo
 async function takeErtib(page) {
   await page.getByRole('button', { name: 'Ertib, 145 Birr', exact: true }).click();
   await page.getByRole('button', { name: 'Add · 145 Birr', exact: true }).click();
+  await page.getByRole('button', { name: /^Next ·/ }).click();
   await page.getByRole('button', { name: 'Block 1', exact: true }).click();
   await expect(page.getByLabel('Phone number')).toBeFocused();
   await page.keyboard.type('0911234567');

@@ -1,13 +1,16 @@
 // The texts staff send to a customer after taking their order.
 
+/**
+ * The link a customer gets in a message. Always the real website: staff can have
+ * this page open elsewhere, and the server's own link had an old address.
+ */
+export const getTrackingLink = (code) =>
+  `https://fetan.delivery/track/${encodeURIComponent(code)}`;
+
 export function buildTrackingMessage(orderObj = {}) {
   if (!orderObj) return "";
-  const origin =
-    typeof window !== "undefined"
-      ? window.location.origin
-      : "https://fetan.delivery";
   const code = orderObj.trackingCode || orderObj._id || orderObj.id || "--";
-  const baseLink = orderObj.trackingLink || `${origin}/track/${code}/`;
+  const baseLink = getTrackingLink(code);
   const name = (orderObj.customerName || "").trim();
   const isGeneric = !name || name === "AASTU Student" || name === "Customer";
   const greeting = !isGeneric
@@ -43,12 +46,8 @@ export function buildTrackingMessage(orderObj = {}) {
 
 export function buildPaymentMessage(orderObj = {}) {
   if (!orderObj) return "";
-  const origin =
-    typeof window !== "undefined"
-      ? window.location.origin
-      : "https://fetan.delivery";
   const code = orderObj.trackingCode || orderObj._id || orderObj.id || "--";
-  const baseLink = orderObj.trackingLink || `${origin}/track/${code}/`;
+  const baseLink = getTrackingLink(code);
   const name = (orderObj.customerName || "").trim();
   const isGeneric = !name || name === "AASTU Student" || name === "Customer";
   const greeting = !isGeneric

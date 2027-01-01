@@ -1,81 +1,149 @@
-/* The orders: a table on a computer, one card each on a phone. Colours are in
-   index.css, shared parts in ui.css. */
+/* The orders are one table on every screen. On a small one it slides sideways
+   in its own box. Colours are in index.css, shared parts in ui.css. */
+.orders-scroll {
+  --list: 10.75rem; /* as wide as "Receipt refused" needs */
+  position: relative; /* keeps the hidden word "More" inside */
+  overflow-x: auto;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-small);
+  background: #fff;
+}
 .orders-table {
   width: 100%;
+  /* Lines between the cells stay with the customer that does not move. */
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.orders-table tr {
+  background: #fff;
+}
+/* Orders that the staff wrote down themselves */
+.orders-table .is-manual {
+  background: var(--color-page);
+}
+.orders-table th {
+  padding: 0.75rem 1rem;
+  background: var(--color-soft);
+  text-align: left;
+  white-space: nowrap;
+}
+.orders-table td {
+  padding: 1.1rem 1rem;
+  border-top: 1px solid var(--color-line);
+  line-height: 1.35;
+  vertical-align: top;
+}
+/* The words in a button are level with the customer's name. */
+.orders-table td:nth-child(n + 3) {
+  padding-top: 0.4rem;
 }
 .orders-table small {
   color: var(--color-muted);
-  font-size: 0.95rem;
-  font-weight: 500;
+  font-size: 0.9rem;
 }
+
+/* Everything about the customer and the payment has the same two edges. */
+.orders-customer,
+.orders-payment {
+  display: grid;
+  gap: 0.55rem;
+}
+.orders-customer {
+  width: 11rem;
+}
+.orders-payment {
+  width: var(--list);
+}
+.orders-table .ui-select {
+  width: var(--list);
+}
+.orders-payment .ui-badge {
+  justify-content: center;
+}
+.orders-table .ui-button {
+  padding-inline: 0.5rem;
+  white-space: nowrap;
+}
+
+/* One line for each food, its words under each other */
+.orders-table li {
+  display: flex;
+  min-width: 13rem;
+}
+.orders-table li + li {
+  margin-top: 0.55rem;
+}
+.orders-table li b {
+  flex: none;
+  min-width: 2.1rem;
+  white-space: nowrap;
+}
+
+/* The customer stays in place, so it is always clear whose order it is. The
+   next column always stops right beside it. */
 @media (max-width: 1023px) {
-  .orders-table,
-  .orders-table td {
-    display: block;
+  .orders-scroll {
+    --list: 9.6rem; /* whole beside the customer on most phones */
+    scroll-padding-left: 10rem;
+    scroll-snap-type: x mandatory;
   }
-  .orders-table thead {
-    display: none;
+  .orders-table th:not(:first-child) {
+    scroll-snap-align: start;
   }
-  .orders-table tbody {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(20rem, 100%), 1fr));
-    gap: 1rem;
+  .orders-table th:last-child {
+    scroll-snap-align: end;
   }
-  .orders-table tr {
-    display: grid;
-    grid-template:
-      "order total" auto
-      "food food" auto
-      "status status" auto
-      "payment payment" auto
-      "actions actions" 1fr / minmax(0, 1fr) auto;
-    gap: 0.9rem;
-    padding: 1rem;
-    border-radius: var(--radius-card);
-    background: #fff;
-    box-shadow: var(--shadow-card);
+  .orders-table :is(th, td) {
+    padding-inline: 0.6rem;
   }
-  .orders-table td:nth-child(1) {
-    grid-area: order;
+  /* Status and Payment: not wider than the space beside the customer on a
+     360px phone, or the table stops a little beside the line. */
+  .orders-table :is(th, td):is(:nth-child(3), :nth-child(4)) {
+    padding-inline: 0.35rem;
   }
-  .orders-table td:nth-child(2) {
-    grid-area: food;
-    padding-block: 0.8rem;
-    border-block: 1px solid var(--color-line);
+  .orders-table :is(th, td):first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    width: 10rem;
+    min-width: 10rem;
+    max-width: 10rem;
+    border-right: 1px solid var(--color-line);
+    overflow-wrap: break-word;
   }
-  .orders-table td:nth-child(3) {
-    grid-area: total;
+  .orders-table td:first-child {
+    background: inherit;
   }
-  .orders-table td:nth-child(4) {
-    grid-area: status;
-  }
-  .orders-table td:nth-child(5) {
-    grid-area: payment;
-  }
-  .orders-table td:nth-child(6) {
-    grid-area: actions;
-    align-self: end;
-  }
-}
-@media (min-width: 1024px) {
-  .orders-table {
-    border-radius: var(--radius-card);
-    background: #fff;
-    box-shadow: var(--shadow-card);
-  }
-  .orders-table th {
-    padding: 1rem;
-    color: var(--color-muted);
-    font-size: 0.95rem;
-    text-align: left;
-  }
-  .orders-table td {
-    padding: 0.9rem 1rem;
-    border-top: 1px solid var(--color-line);
-    vertical-align: top;
+  .orders-customer {
+    width: auto;
   }
   .orders-table .ui-select {
-    width: 11rem;
-    font-size: 0.95rem;
+    padding: 0 1.7rem 0 0.7rem;
+    background-position: right 0.5rem center;
   }
+  .orders-table li {
+    min-width: 9rem;
+  }
+}
+
+/* What the three dots open */
+.order-menu {
+  margin-top: 0.75rem;
+}
+.order-menu > * {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  width: 100%;
+  min-height: 3.25rem;
+  font-weight: 600;
+  text-align: left;
+}
+.order-menu > * + * {
+  border-top: 1px solid var(--color-line);
+}
+.order-menu svg {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
 }

@@ -28,6 +28,10 @@ function readOpenSteps(url) {
  * each one a browser history entry. The phone's Back button then goes back one
  * screen instead of leaving the order. `home` is what the Order tab opens, and
  * `getFirstSteps` gets the screens that were open here before, if any.
+ *
+ * Call the third thing it returns when the order is sent. The next page takes a
+ * moment to show. Someone who presses Back in that moment starts at `home`, and
+ * what was passed is called, instead of finding the sent order still open.
  */
 export function useStepHistory(getFirstSteps, url, home) {
   const location = useLocation();
@@ -37,6 +41,7 @@ export function useStepHistory(getFirstSteps, url, home) {
   const depthRef = useRef(steps.length - 1);
   const goingBackRef = useRef(false);
   const startedRef = useRef(false);
+  const onBackRef = useRef(null);
 
   /** Brings the browser to the screen that is open. */
   const moveBrowser = useCallback(() => {
@@ -89,6 +94,10 @@ export function useStepHistory(getFirstSteps, url, home) {
     [moveBrowser],
   );
 
+  const finishSteps = useCallback((onBack) => {
+    onBackRef.current = onBack;
+  }, []);
+
   // Has to run before the effects below, which expect the browser to be in step.
   useEffect(() => {
     if (startedRef.current) return;
@@ -110,7 +119,12 @@ export function useStepHistory(getFirstSteps, url, home) {
 
   useEffect(() => {
     const onPopState = () => {
-      if (goingBackRef.current) {
+      const startOver = onBackRef.current;
+      onBackRef.current = null;
+      if (startOver) {
+        startOver();
+        showSteps(home);
+      } else if (goingBackRef.current) {
         goingBackRef.current = false;
         moveBrowser();
       } else {
@@ -119,7 +133,7 @@ export function useStepHistory(getFirstSteps, url, home) {
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
-  }, [followBrowser, moveBrowser]);
+  }, [followBrowser, moveBrowser, showSteps, home]);
 
   // The Order tab changes the location without a popstate.
   useEffect(() => {
@@ -136,5 +150,5 @@ export function useStepHistory(getFirstSteps, url, home) {
     };
   }, []);
 
-  return [steps, showSteps];
+  return [steps, showSteps, finishSteps];
 }

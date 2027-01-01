@@ -114,11 +114,11 @@ for (const role of ['admin', 'employ', 'supleyer']) {
   test(`${role} gets live orders, also after leaving the dashboard`, async ({ page }) => {
     const state = await setup(page, { role, orders: [order(1, 'pending')] });
     await page.goto('/admin');
-    await expect(page.getByRole('checkbox', { name: '2 × Normal Ertib' })).toBeVisible();
+    await expect(page.getByRole('checkbox', { name: '2 × normal Both' })).toBeVisible();
     await expect.poll(() => state.inStaffRoom).toBe(true);
     state.orders = [order(1, 'pending'), order(2, 'pending')];
     state.push('admin:orders-changed', {});
-    await expect(page.getByRole('checkbox', { name: '4 × Normal Ertib' })).toBeVisible();
+    await expect(page.getByRole('checkbox', { name: '4 × normal Both' })).toBeVisible();
     await page.locator('a[href="/"]:visible').first().click();
     await expect(page).toHaveURL(/\/$/);
     await page.waitForTimeout(300);
@@ -240,7 +240,7 @@ test('a staff page whose file was replaced by a new version reloads once and ope
   let tries = 0;
   await page.route('**/pages/admin/AdminDashboard.jsx*', route => (++tries === 1 ? route.abort() : route.continue()));
   await page.goto('/admin');
-  await expect(page.getByRole('checkbox', { name: '2 × Normal Ertib' })).toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole('checkbox', { name: '2 × normal Both' })).toBeVisible({ timeout: 15000 });
   expect(tries).toBe(2);
 
   // Customers never download it.
@@ -256,7 +256,7 @@ test('changing all orders asks first and leaves finished orders alone', async ({
   ] });
   await page.goto('/admin');
   // Canceled food is not cooked: 4 of the 5 orders count.
-  await expect(page.getByRole('checkbox', { name: '8 × Normal Ertib' })).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: '8 × normal Both' })).toBeVisible();
   const changeAll = page.getByLabel('Change status of all listed orders');
   const dialog = page.getByRole('dialog', { name: 'Change 2 orders to Delivered?' });
 
@@ -294,7 +294,7 @@ for (const [role, shown] of [['supleyer', false], ['employ', true], ['admin', tr
   test(`search and location filter ${shown ? 'show' : 'are hidden'} for ${role}`, async ({ page }) => {
     await setup(page, { role, orders: [order(1, 'pending'), order(2, 'pending', { location: 'Block 9' })] });
     await page.goto('/admin');
-    await expect(page.getByRole('heading', { name: 'Order summary', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Order Summary (All)', exact: true })).toBeVisible();
     await expect(page.getByPlaceholder('Name, phone or code')).toHaveCount(shown ? 1 : 0);
     await expect(page.getByRole('option', { name: 'Block 9' })).toHaveCount(shown ? 1 : 0);
   });
@@ -317,7 +317,7 @@ test('suppliers can filter the summary and the report by food', async ({ page })
   await expect(report).toContainText('Total Price : 1250 Birr'); // 10 items at a cost of 125
 
   await food.selectOption('Sambusa');
-  await expect(page.getByRole('heading', { name: 'Order summary · Sambusa', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Order Summary (Sambusa)', exact: true })).toBeVisible();
   await expect(page.getByRole('checkbox')).toHaveCount(1);
   await expect(page.getByRole('checkbox', { name: '5 × Sambusa' })).toBeVisible();
   await expect(report.locator('tbody tr')).toHaveText(['Sambusa5']);
@@ -347,11 +347,11 @@ test('admins filter the list, summary, totals and bulk changes by food', async (
   await expect(code(2)).not.toHaveCount(0);
 
   await food.selectOption('Sambusa');
-  await expect(page.getByRole('heading', { name: 'Order summary · Sambusa', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Order Summary (Sambusa)', exact: true })).toBeVisible();
   await expect(page.getByRole('checkbox', { name: '9 × Sambusa' })).toBeVisible();
   // The ertib in order 1 is not counted: 9 sambusa at 145, costing 125 each.
-  for (const [name, amount] of [['Food cost', 1125], ['Sales', 1305], ['Profit', 180]]) {
-    await expect(page.locator('dl > div').filter({ hasText: name })).toContainText(`${amount} Birr`);
+  for (const text of ['Total costs price: 1125 Birr', 'Total Delivered Price: 1305 Birr', 'Estimated Profit: 180 Birr']) {
+    await expect(page.getByText(text, { exact: true })).toBeVisible();
   }
   for (const id of [1, 3, 4]) await expect(code(id)).not.toHaveCount(0);
   await expect(code(2)).toHaveCount(0);
@@ -365,16 +365,107 @@ test('admins filter the list, summary, totals and bulk changes by food', async (
   // Both filters together, including when nothing matches.
   const location = page.locator('select').filter({ has: page.getByRole('option', { name: 'Block 9' }) });
   await location.selectOption('Block 9');
-  await expect(page.getByRole('heading', { name: 'Order summary · Block 9 · Sambusa', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Order Summary (Block 9 · Sambusa)', exact: true })).toBeVisible();
   await expect(page.locator('#hiddenSummaryCard').getByText('Block 9 · Sambusa only', { exact: true })).toHaveCount(1);
   await food.selectOption('Ertib');
   await expect(page.getByText('No Ertib ordered on this day for Block 9.')).toBeVisible();
 });
 
+test('orders are one table that slides sideways on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await setup(page, { role: 'admin', orders: [
+    order(1, 'pending', { items: [
+      { ...order(1).items[0], foodType: 'wrap', spices: false, Felafil: false, extraKetchup: true },
+      { foodType: 'donut', quantity: 2, donutPairsPerPackage: 2 },
+      { foodType: 'fetira', quantity: 1, extraEggs: 1 },
+    ] }),
+    order(2, 'pending'),
+  ] });
+  await page.goto('/admin');
+  await expect(page.locator('.orders-table').getByRole('columnheader')).toHaveText([
+    'Customer', 'Items', 'Status', 'Payment', 'More',
+  ]);
+  const rows = page.locator('.orders-table tbody').getByRole('row');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first().getByRole('listitem')).toHaveText([
+    '2 × normal Wrap (ቂጣ) Ketchup, No Felafil, Extra Ketchup',
+    '2 × Donut package (2 pairs, 8 donuts total)',
+    '1 × Fetira (+1 extra egg)',
+  ]);
+  // Every cell of an order is on the same line, and only the table slides.
+  const tops = await rows.first().getByRole('cell').evaluateAll(cells => cells.map(cell => cell.getBoundingClientRect().top));
+  expect(new Set(tops).size).toBe(1);
+  expect(tops).toHaveLength(5);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  // The customer, with the number to call, stays in view while the table slides.
+  const call = rows.first().getByRole('link', { name: 'Call 0911 234 561' });
+  const box = page.locator('.orders-scroll');
+  await rows.first().evaluate(row => row.scrollIntoView({ block: 'center' }));
+  await box.evaluate(el => { el.scrollLeft = el.scrollWidth; });
+  await expect(rows.first().getByRole('button', { name: 'More for FD-100001' })).toBeInViewport({ ratio: 1 });
+  await expect(call).toBeInViewport({ ratio: 1 });
+  await expect(call).toHaveAttribute('href', 'tel:0911234561');
+  await expect(rows.first().getByText('290 Birr', { exact: true })).toBeInViewport({ ratio: 1 });
+  // A swipe stops with a whole column beside the customer.
+  await box.evaluate(el => { el.scrollLeft = 0; });
+  await box.hover();
+  await page.mouse.wheel(230, 0);
+  await expect.poll(() => box.evaluate(el => {
+    const edge = el.querySelector('th').getBoundingClientRect().right;
+    return [...el.querySelectorAll('th')].slice(1).some(cell => Math.abs(cell.getBoundingClientRect().left - edge) < 2)
+      && el.scrollLeft > 100;
+  })).toBe(true);
+  // The number turns orange when the food is at the block and staff have to call.
+  const color = () => call.evaluate(link => getComputedStyle(link).backgroundColor);
+  expect(await color()).not.toBe('rgb(225, 113, 0)');
+  await rows.first().getByLabel('Status of FD-100001').selectOption('arrived');
+  await expect.poll(color).toBe('rgb(225, 113, 0)');
+});
+
+test('the three dots open what else staff can do with an order', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const state = await setup(page, { role: 'admin', orders: [order(1, 'pending')] });
+  await page.goto('/admin');
+  const menu = page.getByRole('dialog', { name: 'Customer 1 · FD-100001' });
+  const more = page.getByRole('button', { name: 'More for FD-100001' });
+  await more.click();
+  await expect(menu.locator('.order-menu > *')).toHaveText([
+    'Edit order', 'Open tracking page', 'Send tracking SMS', 'Send payment SMS',
+    'Copy tracking message', 'Copy payment message', 'Delete order',
+  ]);
+  await menu.getByRole('button', { name: 'Copy payment message' }).click();
+  await expect(menu).toHaveCount(0);
+  await expect(page.getByText('Payment message copied.')).toBeVisible();
+  const copied = () => page.evaluate(() => navigator.clipboard.readText());
+  expect(await copied()).toContain('Amount to pay: 290.00 Birr');
+  // Customers get the real website, wherever this page is open.
+  expect(await copied()).toMatch(/https:\/\/fetan\.delivery\/track\/FD-100001\s/);
+  await more.click();
+  await menu.getByRole('button', { name: 'Copy tracking message' }).click();
+  await expect.poll(copied).toMatch(/Track your order here: https:\/\/fetan\.delivery\/track\/FD-100001$/);
+
+  await more.click();
+  await menu.getByRole('button', { name: 'Delete order' }).click();
+  await expect(page.getByRole('dialog', { name: 'Delete this order?' })).toBeVisible();
+  await page.getByRole('button', { name: 'Keep the order' }).click();
+  expect(state.writes).toEqual([]);
+
+  await more.click();
+  await menu.getByRole('button', { name: 'Edit order' }).click();
+  await expect(page).toHaveURL(/\/order\?edit=FD-100001$/);
+
+  // Employees cannot edit or delete.
+  state.role = 'employ';
+  await page.goto('/admin');
+  await more.click();
+  await expect(menu.getByRole('link', { name: 'Open tracking page' })).toBeVisible();
+  await expect(menu.getByRole('button', { name: /Edit|Delete/ })).toHaveCount(0);
+});
+
 test('the food filter is not shown to employees', async ({ page }) => {
   await setup(page, { role: 'employ', orders: [order(1, 'pending')] });
   await page.goto('/admin');
-  await expect(page.getByRole('heading', { name: 'Order summary', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Order Summary (All)', exact: true })).toBeVisible();
   await expect(page.getByLabel('Filter by food')).toHaveCount(0);
 });
 

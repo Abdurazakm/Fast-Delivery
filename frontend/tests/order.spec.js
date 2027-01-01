@@ -55,6 +55,8 @@ const tap = async (page, names) => {
   for (const name of names) await button(page, name).click();
 };
 const giveDetails = async (page) => {
+  await expect(title(page)).toHaveText("Customer's food");
+  await button(page, /^Next ·/).click();
   await expect(title(page)).toHaveText("Which block?");
   await button(page, "Block 14").click();
   await expect(title(page)).toHaveText("Customer's phone");
@@ -144,6 +146,12 @@ test("staff take an order in the customer's steps, text the customer and take th
     customerName: "AASTU Student", paymentMethod: "cod", total: 125 });
   expect(sent[0].items).toEqual([{ ...ertib, foodType: "wrap", ertibType: "special",
     extraKetchup: true, doubleFelafil: true, unitPrice: 125, lineTotal: 125 }]);
+
+  // The link is the real website's, whatever address this page or the server has.
+  const link = "https://fetan.delivery/track/FD-123456";
+  await expect(placed(page).getByLabel("Message to the customer")).toHaveValue(new RegExp(`Track your order here: ${link}$`));
+  await expect(placed(page).getByRole("link", { name: "Telegram" }))
+    .toHaveAttribute("href", new RegExp(`url=${encodeURIComponent(link)}&text=`));
 
   const notes = [];
   await page.route("**/api/orders/log-sms", (route) => {

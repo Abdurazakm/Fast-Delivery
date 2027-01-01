@@ -482,7 +482,6 @@ function OrderPage({
           setPlacedOrder({
             orderId: orderData.id,
             trackingCode: finalTrackingCode,
-            trackingLink: orderData.trackUrl,
             createdByAdmin: true,
             customerPhone: finalPhone,
             customerName: effectiveCustomerName,
@@ -500,7 +499,7 @@ function OrderPage({
           navigate(targetUrl, {
             replace: true,
           });
-          return;
+          return true;
         }
       }
     } catch (err) {

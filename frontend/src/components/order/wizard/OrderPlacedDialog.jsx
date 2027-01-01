@@ -8,6 +8,7 @@ import { formatPhone } from "../../../utils/customerDetails";
 import {
   buildPaymentMessage,
   buildTrackingMessage,
+  getTrackingLink,
 } from "../../../utils/orderMessages";
 
 const MESSAGES = {
@@ -102,7 +103,7 @@ export default function OrderPlacedDialog({ order, onNext }) {
         </button>
         <a
           className="ui-button is-soft"
-          href={`https://t.me/share/url?url=${encodeURIComponent(order.trackingLink || "")}&text=${encodeURIComponent(text)}`}
+          href={`https://t.me/share/url?url=${encodeURIComponent(getTrackingLink(order.trackingCode))}&text=${encodeURIComponent(text)}`}
           target="_blank"
           rel="noopener noreferrer"
         >

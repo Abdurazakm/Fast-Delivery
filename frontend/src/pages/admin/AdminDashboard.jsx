@@ -5,6 +5,8 @@ import {
   ChevronRight,
   Copy,
   Download,
+  EllipsisVertical,
+  ExternalLink,
   Megaphone,
   MessageSquare,
   Pencil,
@@ -21,7 +23,7 @@ import Dialog from "../../components/Dialog";
 import Navbar from "../../components/Navbar";
 import { getSocket } from "../../socket";
 import { formatPhone } from "../../utils/customerDetails";
-import { describeOptions, getItemName, isSandwich } from "../../utils/orderItems";
+import { getTrackingLink } from "../../utils/orderMessages";
 import { formatBirr } from "../../utils/orderStatus";
 import {
   getOrderStatus,
@@ -46,12 +48,36 @@ const FOOD_NAMES = {
 const getItemFood = (item) =>
   FOOD_NAMES[item?.foodType] ? item.foodType : "ertib";
 
-/** What is special about an item: "no spice, extra ketchup". */
-const getItemDetails = (item) =>
-  describeOptions(item)
-    .split(", ")
-    .slice(isSandwich(item.foodType) ? 1 : 0) // The name says normal or special.
+/** An item in the kitchen's words: "normal Both, No Felafil". */
+const describeItem = (item) => {
+  if (item.foodType === "sambusa") return "Sambusa";
+  if (item.foodType === "boiled_egg") return "Boiled Egg";
+  if (item.foodType === "fetira") {
+    const eggs = Math.max(0, Number(item.extraEggs) || 0);
+    return `Fetira${eggs ? ` (+${eggs} extra egg${eggs > 1 ? "s" : ""})` : ""}`;
+  }
+  if (item.foodType === "donut") {
+    const pairs = Number(item.donutPairsPerPackage) || 1;
+    const total = pairs * 2 * (Number(item.quantity) || 0);
+    return `Donut package (${pairs} pairs, ${total} donuts total)`;
+  }
+  const sauces =
+    item.ketchup && item.spices
+      ? "Both"
+      : item.ketchup
+        ? "Ketchup"
+        : item.spices
+          ? "Spices"
+          : "Plain";
+  return [
+    `${item.ertibType}${item.foodType === "wrap" ? " Wrap (ቂጣ)" : ""} ${sauces}`,
+    !item.Felafil && "No Felafil",
+    item.extraKetchup && "Extra Ketchup",
+    item.doubleFelafil && "Double Felafil",
+  ]
+    .filter(Boolean)
     .join(", ");
+};
 
 const isToday = (date) => date.isSame(dayjs(), "day");
 const formatDay = (date) => (isToday(date) ? "Today" : date.format("ddd, MMM D"));
@@ -70,6 +96,7 @@ export default function AdminDashboard({ user }) {
   const [pricing, setPricing] = useState(null);
 
   // Modal states
+  const [menuOrder, setMenuOrder] = useState(null); // its three dots are open
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [selectedOrderId, setSelectedOrderId] = useState(null);
   const [smsModalOpen, setSmsModalOpen] = useState(false);
@@ -538,7 +565,6 @@ export default function AdminDashboard({ user }) {
 
   // Generate summary card
   const summary = {};
-  const summaryNames = {};
   let totalPrice = 0;
   let profit = 0;
   let sambusaProfit = 0;
@@ -650,17 +676,6 @@ export default function AdminDashboard({ user }) {
 
       profit += lineProfit;
       summary[key] = (summary[key] || 0) + qty;
-      summaryNames[key] = [
-        getItemName(item),
-        getItemDetails({
-          ...item,
-          Felafil: Boolean(item.Felafil),
-          spices: Boolean(item.spices),
-          ketchup: Boolean(item.ketchup),
-        }),
-      ]
-        .filter(Boolean)
-        .join(", ");
       totalPrice += item.lineTotal || qty * unitPrice;
     });
   });
@@ -930,6 +945,76 @@ Normal - 110 Birr, Special - 135 Birr
     );
   };
 
+  const getTotal = (order) =>
+    order.total ??
+    order.totalPrice ??
+    order.amount ??
+    (order.items || []).reduce((sum, it) => {
+      const q = Number(it?.quantity) || 0;
+      const up = Number(it?.unitPrice ?? getUnitPrice(it)) || 0;
+      const lt = Number(it?.lineTotal ?? q * up) || 0;
+      return sum + lt;
+    }, 0);
+
+  /** What the SMS about an order says, by its status. */
+  const getTrackingMessage = (order) => {
+    const baseLink = getTrackingLink(order.trackingCode);
+    const name = order.customerName || "Customer";
+    const code = order.trackingCode || order._id || order.id || "--";
+    const greeting =
+      order.source === "manual" ? "Hello" : `Hello ${name}`;
+    switch ((order.status || "").toLowerCase()) {
+      case "pending":
+        return `${greeting}! Your order (Code: ${code}) is confirmed. Thanks for your request — we’ll notify you once preparation begins. Track your order here: ${baseLink}`;
+
+      case "in_progress":
+        return `${greeting}! Good news — your order (Code: ${code}) is now being prepared and will be on its way shortly. Track its progress here: ${baseLink}`;
+
+      case "arrived":
+        return `${greeting}! Your order (Code: ${code}) has arrived. Please pick it up from the location you shared around ${
+          order.location || "your specified address"
+        }. Track it here: ${baseLink}`;
+
+      case "delivered":
+        return `${greeting}! Your order (Code: ${code}) has been delivered. Thank you for choosing Fetan Delivery! We’d be happy to serve you again — you can place next order during our service hours at https://fetan.delivery/. If you have feedback, just reply to this message.\n\nFor the latest Fetan Delivery news and menu updates, join our Telegram channel: https://t.me/fetandelivery_aastu`;
+
+      default:
+        return `${greeting}! Your order (Code: ${code}) is currently: ${
+          order.status || "unknown"
+        }. Track it here: ${baseLink}`;
+    }
+  };
+
+  /** What the SMS about the payment says. */
+  const getPaymentMessage = (order) => {
+    const baseLink = getTrackingLink(order.trackingCode);
+    const displayedTotal = getTotal(order);
+    const name = order.customerName || "Customer";
+    const code = order.trackingCode || order._id || order.id || "--";
+    const greeting =
+      order.source === "manual" ? "Hello" : `Hello ${name}`;
+    const totalBirr = Number(displayedTotal || 0).toFixed(2);
+    const payment = String(
+      order.paymentStatus || "unpaid",
+    ).toLowerCase();
+
+    if (payment === "paid") {
+      if (order.amountPaid && Number(order.amountPaid) > displayedTotal) {
+        const refundAmt = (Number(order.amountPaid) - displayedTotal).toFixed(2);
+        return `${greeting}! ✅ Your payment for order (Code: ${code}) is confirmed. Since you updated your order, an overpayment refund of ${refundAmt} Birr will be handed to you in cash upon delivery. Track your order here: ${baseLink}`;
+      }
+      return `${greeting}! ✅ We have received your payment for order (Code: ${code}). Your order is now confirmed and being processed. Track your order here: ${baseLink}`;
+    }
+
+    if (payment === "partially_paid") {
+      const paidAmt = Number(order.amountPaid || 0).toFixed(2);
+      const shortfall = Math.max(0, displayedTotal - Number(order.amountPaid || 0)).toFixed(2);
+      return `${greeting}! ⚠️ Please fulfill your remaining payment for order (Code: ${code}).\n\nTotal: ${totalBirr} Birr\nAlready Paid: ${paidAmt} Birr\nRemaining to Fulfill: ${shortfall} Birr\n\nPlease transfer the remaining ${shortfall} Birr and upload your screenshot on your tracking page:\n${baseLink}\n\nAccounts:\n🏦 CBE: 1000528463243\n📱 Telebirr / CBEBirr: 0954724664`;
+    }
+
+    return `${greeting}! 💳 Payment is still required for your order (Code: ${code}).\n\nAmount to pay: ${totalBirr} Birr\n\nYour order will NOT be confirmed until payment is completed.\n\nPayment options:\n🏦 CBE: 1000528463243 (Abdurazak Mohammed)\n📱 Telebirr / CBEBirr: 0954724664 (Abdurazak Mohammed)\n\n📸 After payment, upload your screenshot on tracking page:\n${baseLink}\nTelegram: https://t.me/ABDURAZACQ`;
+  };
+
   const openSms = (phone, text) => {
     window.location.href = `sms:${phone}?body=${encodeURIComponent(text)}`;
   };
@@ -1173,17 +1258,14 @@ Normal - 110 Birr, Special - 135 Birr
         )}
 
         {searchableOrders.length > 0 && (
-          <section className="ui-card p-4 sm:p-5 space-y-3">
-            <div className="flex items-center gap-2 min-h-11">
-              <h2 className="ui-heading flex-1">
-                Order summary
-                {filterLabel !== "All" && ` · ${filterLabel}`}
-              </h2>
+          <section className="p-4 rounded-card bg-soft">
+            <div className="flex items-center gap-2 min-h-11 mb-2">
+              <h2 className="ui-heading flex-1">Order Summary ({filterLabel})</h2>
               {isAdmin && (
                 <button
                   type="button"
                   onClick={() => openSms("+251974149999", buildSummaryMessage())}
-                  className="ui-icon-button"
+                  className="ui-icon-button is-white"
                   title="Send summary SMS"
                   aria-label="Send summary SMS"
                 >
@@ -1191,37 +1273,34 @@ Normal - 110 Birr, Special - 135 Birr
                 </button>
               )}
             </div>
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
               {summaryKeys.map((key) => (
                 <label
                   key={key}
-                  className="flex items-center gap-3 min-h-12 px-3.5 py-2 rounded-small bg-page font-semibold leading-snug"
+                  className={`flex items-center gap-2 min-h-11 p-2 rounded-lg border cursor-pointer ${
+                    checkedItems[key]
+                      ? "border-good bg-good-soft"
+                      : "border-line bg-white"
+                  }`}
                 >
                   <input
                     type="checkbox"
                     checked={checkedItems[key] || false}
                     onChange={() => toggleCheckbox(key)}
-                    className="w-5 h-5 shrink-0 accent-main"
+                    className="w-4.5 h-4.5 shrink-0 accent-good"
                   />
-                  <span className={checkedItems[key] ? "line-through text-muted" : ""}>
-                    {summary[key]} × {summaryNames[key]}
+                  <span className="min-w-0 break-words text-sm font-semibold leading-snug">
+                    {summary[key]} × {key}
                   </span>
                 </label>
               ))}
             </div>
             {isAdmin && (
-              <dl className="grid grid-cols-3 gap-2 pt-3 border-t border-line">
-                {[
-                  ["Food cost", totalertibPrice],
-                  ["Sales", totalPrice],
-                  ["Profit", profit],
-                ].map(([name, amount]) => (
-                  <div key={name}>
-                    <dt className="text-muted">{name}</dt>
-                    <dd className="font-extrabold">{formatBirr(amount)} Birr</dd>
-                  </div>
-                ))}
-              </dl>
+              <div className="mt-3 text-sm font-semibold leading-relaxed">
+                <p>Total costs price: {formatBirr(totalertibPrice)} Birr</p>
+                <p>Total Delivered Price: {formatBirr(totalPrice)} Birr</p>
+                <p>Estimated Profit: {formatBirr(profit)} Birr</p>
+              </div>
             )}
           </section>
         )}
@@ -1235,298 +1314,239 @@ Normal - 110 Birr, Special - 135 Birr
               : orders.length === 0 && message}
           </p>
         ) : (
-          <table className="orders-table">
-            <thead>
-              <tr>
-                {["Order", "Food", "Total", "Status", "Payment", ""].map((name) => (
-                  <th key={name}>{name || <span className="sr-only">Actions</span>}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {searchableOrders.map((order, idx) => {
-                const orderId = order._id || order.id;
-                // Ids of online and manual orders can be the same.
-                const orderKey = `${order.source || "o"}-${orderId || idx}`;
+          <div className="orders-scroll" role="region" aria-label="Orders" tabIndex={0}>
+            <table className="orders-table">
+              <thead>
+                <tr>
+                  <th>Customer</th>
+                  <th>Items</th>
+                  <th>Status</th>
+                  <th>Payment</th>
+                  <th>
+                    <span className="sr-only">More</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {searchableOrders.map((order, idx) => {
+                  const orderId = order._id || order.id;
+                  // Ids of online and manual orders can be the same.
+                  const orderKey = `${order.source || "o"}-${orderId || idx}`;
 
-                // What the SMS says, by the state of the order
-                const baseLink = `${window.location.origin}/track/${order.trackingCode}/`;
-                const trackingMessage = (() => {
-                  const name = order.customerName || "Customer";
-                  const code = order.trackingCode || orderId || "--";
-                  const greeting =
-                    order.source === "manual" ? "Hello" : `Hello ${name}`;
-                  switch ((order.status || "").toLowerCase()) {
-                    case "pending":
-                      return `${greeting}! Your order (Code: ${code}) is confirmed. Thanks for your request — we’ll notify you once preparation begins. Track your order here: ${baseLink}`;
+                  const displayedTotal = getTotal(order);
+                  const owed = displayedTotal - (Number(order.amountPaid) || 0);
+                  // Extra on an approved receipt: a tip or a transfer fee
+                  const extras = (
+                    Array.isArray(order.statusHistory) ? order.statusHistory : []
+                  ).filter((entry) => entry?.type === "payment_extra");
+                  const extraCents = extras.reduce(
+                    (sum, entry) => sum + Math.round((Number(entry.amount) || 0) * 100),
+                    0,
+                  );
 
-                    case "in_progress":
-                      return `${greeting}! Good news — your order (Code: ${code}) is now being prepared and will be on its way shortly. Track its progress here: ${baseLink}`;
+                  return (
+                    <tr
+                      key={orderKey}
+                      className={order.source === "manual" ? "is-manual" : undefined}
+                    >
+                      <td>
+                        <div className="orders-customer">
+                          <b>{order.customerName}</b>
+                          <span className="flex justify-between gap-2">
+                            <span className="min-w-0">{order.location}</span>
+                            <b className="whitespace-nowrap">{displayedTotal} Birr</b>
+                          </span>
+                          {/* Staff call when the food is there, so it is orange then. */}
+                          <a
+                            href={`tel:${order.phone}`}
+                            aria-label={`Call ${formatPhone(order.phone) || order.phone}`}
+                            className={`ui-button ${
+                              order.status === "arrived" ? "" : "is-soft"
+                            }`}
+                          >
+                            <Phone aria-hidden="true" />
+                            {formatPhone(order.phone) || order.phone}
+                          </a>
+                          <small>{order.trackingCode}</small>
+                        </div>
+                      </td>
 
-                    case "arrived":
-                      return `${greeting}! Your order (Code: ${code}) has arrived. Please pick it up from the location you shared around ${
-                        order.location || "your specified address"
-                      }. Track it here: ${baseLink}`;
-
-                    case "delivered":
-                      return `${greeting}! Your order (Code: ${code}) has been delivered. Thank you for choosing Fetan Delivery! We’d be happy to serve you again — you can place next order during our service hours at https://fetan.delivery/. If you have feedback, just reply to this message.\n\nFor the latest Fetan Delivery news and menu updates, join our Telegram channel: https://t.me/fetandelivery_aastu`;
-
-                    default:
-                      return `${greeting}! Your order (Code: ${code}) is currently: ${
-                        order.status || "unknown"
-                      }. Track it here: ${baseLink}`;
-                  }
-                })();
-
-                // Compute a safe displayed total for the order (fall back to items if needed)
-                const displayedTotal =
-                  order.total ??
-                  order.totalPrice ??
-                  order.amount ??
-                  (order.items || []).reduce((sum, it) => {
-                    const q = Number(it?.quantity) || 0;
-                    const up = Number(it?.unitPrice ?? getUnitPrice(it)) || 0;
-                    const lt = Number(it?.lineTotal ?? q * up) || 0;
-                    return sum + lt;
-                  }, 0);
-
-                const paymentMessage = (() => {
-                  const name = order.customerName || "Customer";
-                  const code = order.trackingCode || orderId || "--";
-                  const greeting =
-                    order.source === "manual" ? "Hello" : `Hello ${name}`;
-                  const totalBirr = Number(displayedTotal || 0).toFixed(2);
-                  const payment = String(
-                    order.paymentStatus || "unpaid",
-                  ).toLowerCase();
-
-                  if (payment === "paid") {
-                    if (order.amountPaid && Number(order.amountPaid) > displayedTotal) {
-                      const refundAmt = (Number(order.amountPaid) - displayedTotal).toFixed(2);
-                      return `${greeting}! ✅ Your payment for order (Code: ${code}) is confirmed. Since you updated your order, an overpayment refund of ${refundAmt} Birr will be handed to you in cash upon delivery. Track your order here: ${baseLink}`;
-                    }
-                    return `${greeting}! ✅ We have received your payment for order (Code: ${code}). Your order is now confirmed and being processed. Track your order here: ${baseLink}`;
-                  }
-
-                  if (payment === "partially_paid") {
-                    const paidAmt = Number(order.amountPaid || 0).toFixed(2);
-                    const shortfall = Math.max(0, displayedTotal - Number(order.amountPaid || 0)).toFixed(2);
-                    return `${greeting}! ⚠️ Please fulfill your remaining payment for order (Code: ${code}).\n\nTotal: ${totalBirr} Birr\nAlready Paid: ${paidAmt} Birr\nRemaining to Fulfill: ${shortfall} Birr\n\nPlease transfer the remaining ${shortfall} Birr and upload your screenshot on your tracking page:\n${baseLink}\n\nAccounts:\n🏦 CBE: 1000528463243\n📱 Telebirr / CBEBirr: 0954724664`;
-                  }
-
-                  return `${greeting}! 💳 Payment is still required for your order (Code: ${code}).\n\nAmount to pay: ${totalBirr} Birr\n\nYour order will NOT be confirmed until payment is completed.\n\nPayment options:\n🏦 CBE: 1000528463243 (Abdurazak Mohammed)\n📱 Telebirr / CBEBirr: 0954724664 (Abdurazak Mohammed)\n\n📸 After payment, upload your screenshot on tracking page:\n${baseLink}\nTelegram: https://t.me/ABDURAZACQ`;
-                })();
-
-                const owed = displayedTotal - (Number(order.amountPaid) || 0);
-                // Extra on an approved receipt: a tip or a transfer fee
-                const extras = (
-                  Array.isArray(order.statusHistory) ? order.statusHistory : []
-                ).filter((entry) => entry?.type === "payment_extra");
-                const extraCents = extras.reduce(
-                  (sum, entry) => sum + Math.round((Number(entry.amount) || 0) * 100),
-                  0,
-                );
-
-                return (
-                  <tr key={orderKey}>
-                    <td>
-                      <span className="flex flex-wrap items-center gap-2">
-                        <a
-                          href={`/track/${order.trackingCode}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center min-h-10 font-extrabold whitespace-nowrap underline underline-offset-4"
-                          title="Open tracking page"
-                        >
-                          {order.trackingCode}
-                        </a>
-                        {order.source === "manual" && (
-                          <span className="ui-badge">Manual</span>
-                        )}
-                      </span>
-                      <span className="block font-semibold">{order.customerName}</span>
-                      <a
-                        href={`tel:${order.phone}`}
-                        className="inline-flex items-center gap-1.5 min-h-10 font-semibold whitespace-nowrap"
-                      >
-                        <Phone className="w-4 h-4" aria-hidden="true" />
-                        {formatPhone(order.phone) || order.phone}
-                      </a>
-                      <small className="block">{order.location}</small>
-                    </td>
-
-                    <td>
-                      <ul className="space-y-1.5">
-                        {(order.items || []).map((item, index) => {
-                          const details = getItemDetails(item);
-                          return (
-                            <li key={index} className="font-semibold leading-snug">
-                              {item.quantity} × {getItemName(item)}
-                              {details && <small className="block">{details}</small>}
+                      <td>
+                        <ul>
+                          {(order.items || []).map((item, index) => (
+                            <li key={index}>
+                              <b>{item.quantity} ×</b> <span>{describeItem(item)}</span>
                             </li>
-                          );
-                        })}
-                      </ul>
-                    </td>
+                          ))}
+                        </ul>
+                      </td>
 
-                    <td className="font-extrabold whitespace-nowrap">
-                      <span className="inline-flex items-center min-h-10">
-                        {displayedTotal} Birr
-                      </span>
-                    </td>
+                      <td>{statusSelect(order, orderId)}</td>
 
-                    <td>
-                      <div className="flex items-center justify-between gap-3">
-                        <small className="lg:hidden">Status</small>
-                        {statusSelect(order, orderId)}
-                      </div>
-                    </td>
-
-                    <td className="space-y-2">
-                      <div className="flex items-center justify-between gap-x-3 gap-y-1 lg:flex-col-reverse lg:items-start">
-                        <small>
-                          {order.paymentMethod === "cod" ? "Cash" : "Transfer"}
-                        </small>
-                        {paymentSelect(order, orderId)}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2 max-lg:justify-end empty:hidden">
-                        {order.paymentStatus === "partially_paid" && owed > 0 && (
-                          <span className="ui-badge is-bad">
-                            Owes {formatBirr(owed)} Birr
-                          </span>
-                        )}
-                        {order.paymentStatus === "paid" && extraCents > 0 && (
-                          <span
-                            className="ui-badge is-good"
-                            title={extras.map((entry) => entry.note).filter(Boolean).join(" ")}
-                          >
-                            + {formatBirr(extraCents / 100)} Birr extra on receipt
-                          </span>
-                        )}
-                        {order.paymentStatus === "paid" && owed < 0 && (
-                          <span className="ui-badge is-info">
-                            Give back {formatBirr(-owed)} Birr
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2 max-lg:justify-end">
-                        {(order.paymentProofUrl ||
-                          ["verifying", "partially_paid"].includes(order.paymentStatus)) && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setProofModalOrder(order);
-                              setPartialAmountInput(
-                                String(order.amountPaid || displayedTotal),
-                              );
-                            }}
-                            className="ui-button px-3.5"
-                          >
-                            <ReceiptText aria-hidden="true" />
-                            See receipt
-                          </button>
-                        )}
-                        {canManageStatus && (
-                          <>
-                            {order.paymentMethod === "cod" &&
-                              order.paymentStatus !== "paid" && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    updatePaymentStatus(orderId, "paid", displayedTotal)
-                                  }
-                                  className="ui-button px-3.5"
-                                >
-                                  Cash received
-                                </button>
-                              )}
+                      <td>
+                        <div className="orders-payment">
+                          {paymentSelect(order, orderId)}
+                          {order.paymentMethod !== "cod" ? (
+                            <small>Transfer</small>
+                          ) : (
+                            // "Pays cash" says it already.
+                            !["pending_cash", "", undefined, null].includes(
+                              order.paymentStatus,
+                            ) && <small>Cash</small>
+                          )}
+                          {order.paymentStatus === "partially_paid" && owed > 0 && (
+                            <span className="ui-badge is-bad">
+                              Owes {formatBirr(owed)} Birr
+                            </span>
+                          )}
+                          {order.paymentStatus === "paid" && extraCents > 0 && (
+                            <span
+                              className="ui-badge is-good"
+                              title={extras.map((entry) => entry.note).filter(Boolean).join(" ")}
+                            >
+                              + {formatBirr(extraCents / 100)} Birr extra on receipt
+                            </span>
+                          )}
+                          {order.paymentStatus === "paid" && owed < 0 && (
+                            <span className="ui-badge is-info">
+                              Give back {formatBirr(-owed)} Birr
+                            </span>
+                          )}
+                          {(order.paymentProofUrl ||
+                            ["verifying", "partially_paid"].includes(order.paymentStatus)) && (
                             <button
                               type="button"
-                              onClick={() => openSms(order.phone, paymentMessage)}
-                              className="ui-icon-button"
-                              title="Send payment SMS"
-                              aria-label="Send payment SMS"
+                              onClick={() => {
+                                setProofModalOrder(order);
+                                setPartialAmountInput(
+                                  String(order.amountPaid || displayedTotal),
+                                );
+                              }}
+                              className={`ui-button ${
+                                order.paymentStatus === "paid" ? "is-soft" : ""
+                              }`}
                             >
-                              <MessageSquare aria-hidden="true" />
+                              <ReceiptText aria-hidden="true" />
+                              See receipt
                             </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                copyText(paymentMessage, "Payment message copied.")
-                              }
-                              className="ui-icon-button"
-                              title="Copy payment message"
-                              aria-label="Copy payment message"
-                            >
-                              <Copy aria-hidden="true" />
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </td>
+                          )}
+                          {canManageStatus &&
+                            order.paymentMethod === "cod" &&
+                            order.paymentStatus !== "paid" && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updatePaymentStatus(orderId, "paid", displayedTotal)
+                                }
+                                className="ui-button"
+                              >
+                                Cash received
+                              </button>
+                            )}
+                        </div>
+                      </td>
 
-                    <td>
-                      <div className="flex items-center gap-2 max-lg:pt-3.5 max-lg:border-t border-line">
-                        <small className="flex-1 lg:hidden">Order</small>
-                        {isAdmin && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              navigate(
-                                `/order?edit=${encodeURIComponent(
-                                  order.trackingCode || orderId,
-                                )}`,
-                              )
-                            }
-                            className="ui-icon-button"
-                            title="Edit order"
-                            aria-label="Edit order"
-                          >
-                            <Pencil aria-hidden="true" />
-                          </button>
-                        )}
-                        {isAdmin && (
-                          <button
-                            type="button"
-                            onClick={() => openSms(order.phone, trackingMessage)}
-                            className="ui-icon-button"
-                            title="Send tracking SMS"
-                            aria-label="Send tracking SMS"
-                          >
-                            <MessageSquare aria-hidden="true" />
-                          </button>
-                        )}
+                      <td>
                         <button
                           type="button"
-                          onClick={() =>
-                            copyText(trackingMessage, "Tracking message copied.")
-                          }
+                          onClick={() => setMenuOrder(order)}
                           className="ui-icon-button"
-                          title="Copy tracking message"
-                          aria-label="Copy tracking message"
+                          aria-label={`More for ${order.trackingCode}`}
+                          aria-haspopup="dialog"
                         >
-                          <Copy aria-hidden="true" />
+                          <EllipsisVertical aria-hidden="true" />
                         </button>
-                        {isAdmin && (
-                          <button
-                            type="button"
-                            onClick={() => openDeleteModal(orderId)}
-                            className="ui-icon-button is-red"
-                            title="Delete order"
-                            aria-label="Delete order"
-                          >
-                            <Trash2 aria-hidden="true" />
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
       </main>
+
+      {menuOrder && (
+        <Dialog
+          title={`${menuOrder.customerName || "Order"} · ${menuOrder.trackingCode}`}
+          onClose={() => setMenuOrder(null)}
+        >
+          {/* Each choice also closes the window. */}
+          <div className="order-menu" onClick={() => setMenuOrder(null)}>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() =>
+                  navigate(
+                    `/order?edit=${encodeURIComponent(
+                      menuOrder.trackingCode || menuOrder._id || menuOrder.id,
+                    )}`,
+                  )
+                }
+              >
+                <Pencil aria-hidden="true" />
+                Edit order
+              </button>
+            )}
+            <a
+              href={`/track/${menuOrder.trackingCode}`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <ExternalLink aria-hidden="true" />
+              Open tracking page
+            </a>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => openSms(menuOrder.phone, getTrackingMessage(menuOrder))}
+              >
+                <MessageSquare aria-hidden="true" />
+                Send tracking SMS
+              </button>
+            )}
+            {canManageStatus && (
+              <button
+                type="button"
+                onClick={() => openSms(menuOrder.phone, getPaymentMessage(menuOrder))}
+              >
+                <MessageSquare aria-hidden="true" />
+                Send payment SMS
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() =>
+                copyText(getTrackingMessage(menuOrder), "Tracking message copied.")
+              }
+            >
+              <Copy aria-hidden="true" />
+              Copy tracking message
+            </button>
+            {canManageStatus && (
+              <button
+                type="button"
+                onClick={() =>
+                  copyText(getPaymentMessage(menuOrder), "Payment message copied.")
+                }
+              >
+                <Copy aria-hidden="true" />
+                Copy payment message
+              </button>
+            )}
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => openDeleteModal(menuOrder._id || menuOrder.id)}
+                className="text-bad"
+              >
+                <Trash2 aria-hidden="true" />
+                Delete order
+              </button>
+            )}
+          </div>
+        </Dialog>
+      )}
 
       {proofModalOrder && (
         <ReceiptDialog

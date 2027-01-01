@@ -9,7 +9,7 @@ import {
   PhoneScreen,
   PlaceScreen,
 } from "./DetailsScreens";
-import BasketScreen from "./BasketScreen";
+import BasketScreen, { ChosenScreen } from "./BasketScreen";
 import PhoneHasOrderDialog from "./PhoneHasOrderDialog";
 import { useStepHistory } from "./useStepHistory";
 import { useGoBack } from "../../../utils/useGoBack";
@@ -24,6 +24,7 @@ import "./wizard.css";
 
 const FOOD = { screen: "food" };
 const HOME = [FOOD];
+const CHOSEN = { screen: "chosen" };
 const BLOCK = { screen: "block" };
 const PHONE = { screen: "phone" };
 const NAME = { screen: "name" };
@@ -43,9 +44,13 @@ function getNextStep(details) {
   return isValidPhone(details.phone) ? BASKET : PHONE;
 }
 
+/** After a food: all the food, with more to add, before any question. */
+const getFoodStep = (details) =>
+  getNextStep(details) === BASKET ? BASKET : CHOSEN;
+
 /**
  * The order page: tap a food, tap Add, tap Order. Block and phone are asked
- * only while they are missing. Staff take a customer's order in the same steps,
+ * only while they are missing, and only after all the food. Staff take a customer's order in the same steps,
  * with a name if they want one.
  */
 export default function OrderWizard({
@@ -76,7 +81,7 @@ export default function OrderWizard({
   const isAvailable = (foodType) => itemAvailability[foodType] !== false;
   const canOpenFirstFood = firstFood && isAvailable(firstFood);
 
-  const [steps, showSteps] = useStepHistory(
+  const [steps, showSteps, finishSteps] = useStepHistory(
     (openBefore) => {
       // After a refresh, or back from another page: what still makes sense.
       const stillOpen = openBefore.filter(({ screen, foodType, index }) => {
@@ -88,7 +93,7 @@ export default function OrderWizard({
       });
       if (stillOpen.length > 0) return stillOpen;
       if (editCode) return [BASKET];
-      if (opensBasket && items.length > 0) return [getNextStep(customer)];
+      if (opensBasket && items.length > 0) return [getFoodStep(customer)];
       return canOpenFirstFood ? [askAbout(firstFood)] : HOME;
     },
     editCode
@@ -112,10 +117,9 @@ export default function OrderWizard({
   const back = () =>
     steps.length > 1 ? showSteps(steps.slice(0, -1)) : leave();
 
-  /** Opens the next question or the order, after the screens in `before`. */
-  const openNext = (details = customer, before = steps) => {
+  /** Opens `next`, after the screens in `before` or as the one of them it is. */
+  const openStep = (next, before = steps) => {
     setMessage("");
-    const next = getNextStep(details);
     const open = before.findIndex(({ screen }) => screen === next.screen);
     showSteps(open === -1 ? [...before, next] : before.slice(0, open + 1));
   };
@@ -135,7 +139,7 @@ export default function OrderWizard({
     // Back from here opens this food again, now to change it. Foods before it
     // are in the order, so Back does not go through them one by one.
     const saved = rows.findIndex((row) => areItemsSameSpec(row, item));
-    openNext(customer, [
+    openStep(getFoodStep(customer), [
       ...steps.slice(0, 1).filter(({ screen }) => screen === "food"),
       askAbout(item.foodType, saved, rows[saved]),
     ]);
@@ -184,7 +188,7 @@ export default function OrderWizard({
 
   const saveDetails = (details) => {
     onCustomerChange(details);
-    openNext({ ...customer, ...details });
+    openStep(getNextStep({ ...customer, ...details }));
   };
 
   const [isFirstFoodSoldOut] = useState(Boolean(firstFood) && !canOpenFirstFood);
@@ -208,7 +212,7 @@ export default function OrderWizard({
     // In a long order, show the food that was just added.
     const saved = savedItem.current;
     savedItem.current = null;
-    if (saved && step.screen === "basket") {
+    if (saved) {
       const row = items.findIndex((item) => areItemsSameSpec(item, saved));
       const rows = root.current?.querySelectorAll(".ow-row") || [];
       rows[row]?.scrollIntoView({ block: "nearest" });
@@ -229,6 +233,22 @@ export default function OrderWizard({
     },
   };
 
+  // What can be done with the food, before and after the questions.
+  const food = {
+    items,
+    isAvailable,
+    onChange: (index) =>
+      open(askAbout(items[index].foodType, index, items[index])),
+    onQuantity: setQuantity,
+    onAdd: (foodType) => open(askAbout(foodType)),
+    onRemoveSoldOut: removeSoldOut,
+  };
+
+  const send = async () => {
+    // Back, pressed before the next page is there, must not open a sent order.
+    if (await onSend()) finishSteps(() => setItems([]));
+  };
+
   const screens = {
     food: () => (
       <FoodScreen
@@ -236,9 +256,9 @@ export default function OrderWizard({
         items={items}
         isAvailable={isAvailable}
         usualItems={usualItems}
-        onUsual={() => openNext(onUsual())}
+        onUsual={() => openStep(getFoodStep(onUsual()))}
         onOpen={(foodType) => open(askAbout(foodType))}
-        onBasket={() => openNext()}
+        onBasket={() => openStep(getFoodStep(customer))}
       />
     ),
     item: () => (
@@ -250,6 +270,13 @@ export default function OrderWizard({
         onChange={(item) => showSteps([...steps.slice(0, -1), { ...step, item }])}
         onAnother={openAnother}
         onDone={() => finishItem(step.item)}
+      />
+    ),
+    chosen: () => (
+      <ChosenScreen
+        {...shared}
+        {...food}
+        onNext={() => openStep(getNextStep(customer))}
       />
     ),
     block: () => (
@@ -284,23 +311,18 @@ export default function OrderWizard({
     basket: () => (
       <BasketScreen
         {...shared}
-        items={items}
-        isAvailable={isAvailable}
+        {...food}
         customer={customer}
         paymentMethod={paymentMethod}
         isEditing={Boolean(editCode)}
         arrival={arrival}
         addsBasket={addsBasket}
         isSending={isSending}
-        onChange={(index) => open(askAbout(items[index].foodType, index, items[index]))}
-        onQuantity={setQuantity}
-        onAdd={(foodType) => open(askAbout(foodType))}
-        onRemoveSoldOut={removeSoldOut}
         onPlace={() => open(BLOCK)}
         onPhone={() => open(PHONE)}
         onName={() => open(NAME)}
         onPayment={setPaymentMethod}
-        onSend={onSend}
+        onSend={send}
       />
     ),
   };
